@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,6 +41,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.royna.stickersftw.data.StickerPackRepository
 import com.royna.stickersftw.data.ForkPackResult
+import com.royna.stickersftw.data.model.PackUpdateDiffResult
 import com.royna.stickersftw.model.InstalledAppsState
 import com.royna.stickersftw.model.PackOrigin
 import com.royna.stickersftw.model.StickerPack
@@ -418,17 +420,20 @@ fun StickersFtwApp(
         }
     }
 
-    // Reopens straight onto the pack's Conversion screen when the user taps
-    // a "Run in background" notification -- that screen already renders
-    // whichever of progress/success/failure is current, so no separate
-    // per-state routing is needed.
+    // After process death or another operation, the single live conversion
+    // no longer describes the tapped pack. Detail reads its saved state.
     LaunchedEffect(pendingPackId) {
         if (pendingPackId != null) {
             // A notification can replace Create while its retained range/crop
             // request is active. Cancel first so a later completion cannot be
             // left without a destination owner.
             viewModel.cancelTrim()
-            navController.navigate(Routes.conversion(pendingPackId)) {
+            val destination = if (viewModel.conversion.value.packId == pendingPackId) {
+                Routes.conversion(pendingPackId)
+            } else {
+                Routes.detail(pendingPackId)
+            }
+            navController.navigate(destination) {
                 launchSingleTop = true
             }
             onPendingPackIdConsumed()
@@ -750,17 +755,16 @@ fun StickersFtwApp(
             composable(Routes.UpdateDiff) { entry ->
                 val id = entry.arguments?.getString("packId").orEmpty()
                 val pack = packs.firstOrNull { it.id == id }
-                val diff by viewModel.updateDiff.collectAsStateWithLifecycle()
-                LaunchedEffect(id) { viewModel.loadUpdateDiff(id) }
+                // Each visit owns its fetch. A rejected Update stays on this diff,
+                // and an older visit cannot overwrite another pack's result.
+                val diff by produceState<PackUpdateDiffResult?>(null, id) {
+                    value = viewModel.loadUpdateDiff(id)
+                }
                 PackUpdateDiffScreen(
                     packTitle = pack?.title.orEmpty(),
                     state = diff,
-                    onBack = {
-                        viewModel.clearUpdateDiff()
-                        navController.popBackStack()
-                    },
+                    onBack = { navController.popBackStack() },
                     onConfirm = {
-                        viewModel.clearUpdateDiff()
                         if (viewModel.requestPackUpdate(id)) {
                             navController.navigate(Routes.conversion(id)) {
                                 popUpTo(Routes.UpdateDiff) { inclusive = true }

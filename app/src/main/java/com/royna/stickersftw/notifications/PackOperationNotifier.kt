@@ -12,13 +12,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.royna.stickersftw.MainActivity
 
-/** Posts and updates a single ongoing notification per pack operation that
- * the user chose to "Run in background" on -- progress while it runs,
- * a final success/failure state, and a tap action that reopens the app
- * straight onto that pack's [com.royna.stickersftw.ui.screens.ConversionScreen],
- * which already renders whichever of those three states is current. */
+/** Progress belongs to the foreground service. Results use a separate tag
+ * so dismissing one can never cancel a new operation on the same pack. */
 object PackOperationNotifier {
     private const val CHANNEL_ID = "pack_operations"
+    private const val RESULT_TAG = "pack_operation_result"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -53,6 +51,19 @@ object PackOperationNotifier {
      * it. */
     fun cancel(context: Context, packId: String) {
         NotificationManagerCompat.from(context).cancel(notificationId(packId))
+    }
+
+    fun dismissResult(context: Context, packId: String) {
+        NotificationManagerCompat.from(context).cancel(RESULT_TAG, notificationId(packId))
+    }
+
+    /** The process may have died or finished several packs while the user
+     * was away. Android still knows about all the outstanding results. */
+    fun dismissResults(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        for (notice in manager.activeNotifications) {
+            if (notice.tag == RESULT_TAG) manager.cancel(RESULT_TAG, notice.id)
+        }
     }
 
     fun showSuccess(context: Context, packId: String, packTitle: String, message: String) {
@@ -103,6 +114,6 @@ object PackOperationNotifier {
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
             if (!granted) return
         }
-        NotificationManagerCompat.from(context).notify(notificationId(packId), notification)
+        NotificationManagerCompat.from(context).notify(RESULT_TAG, notificationId(packId), notification)
     }
 }

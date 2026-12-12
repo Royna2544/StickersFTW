@@ -28,10 +28,6 @@ object PackOperationController {
         return !current.isRunning || current.packId == packId
     }
 
-    @Synchronized
-    fun isRunningFor(packId: String): Boolean =
-        _state.value.isRunning && _state.value.packId == packId
-
     val isRunning: Boolean get() = _state.value.isRunning
 
     fun publish(state: ConversionUiState) {

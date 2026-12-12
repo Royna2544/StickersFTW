@@ -144,7 +144,7 @@ Splitting keeps both, as two packs. Keeping them together saves the smaller grou
     <string name="server_url_dialog_body">The Android app uses this endpoint to fetch Telegram sticker files.</string>
     <string name="server_url_dialog_label">Base URL</string>
     <string name="server_url_dialog_example">Example: http://10.0.2.2:8080</string>
-    <string name="server_url_dialog_hint_invalid">Include http:// or https://</string>
+    <string name="server_url_dialog_hint_invalid">Enter an HTTP or HTTPS URL with a host and no query or fragment.</string>
     <string name="server_url_dialog_checking">Checking connection…</string>
     <string name="server_url_unreachable_title">Couldn\'t reach server</string>
     <string name="server_url_unreachable_message">Couldn\'t connect to %1$s. Save it anyway?</string>
@@ -236,6 +236,7 @@ Splitting keeps both, as two packs. Keeping them together saves the smaller grou
     <string name="freshness_whatsapp_not_added">WhatsApp · Not added</string>
     <string name="freshness_whatsapp_current">WhatsApp · Current</string>
     <string name="freshness_whatsapp_needs_refresh">WhatsApp · Needs refresh</string>
+    <string name="telegram_imported">Telegram · Imported</string>
     <string name="freshness_telegram_not_pushed">Telegram · Not pushed</string>
     <string name="freshness_telegram_partial">Telegram · Partial</string>
     <string name="freshness_telegram_current">Telegram · Current</string>
@@ -290,6 +291,7 @@ Splitting keeps both, as two packs. Keeping them together saves the smaller grou
     <string name="err_invalid_part">Invalid pack part selected.</string>
     <string name="err_no_stickers_downloaded">No stickers could be downloaded.</string>
     <string name="err_no_stickers_converted">No stickers could be converted.</string>
+    <string name="err_import_too_few_converted">Converted %1$d of %2$d stickers. WhatsApp requires at least %3$d. Try importing this pack again.</string>
     <string name="err_select_at_least">Select at least %1$d stickers.</string>
     <string name="err_select_at_most">Select at most %1$d stickers.</string>
     <string name="err_import_failed">Import failed.</string>
@@ -414,6 +416,10 @@ Splitting keeps both, as two packs. Keeping them together saves the smaller grou
     <plurals name="err_pack_capacity">
         <item quantity="one">This pack has room for %1$d more sticker.</item>
         <item quantity="other">This pack has room for %1$d more stickers.</item>
+    </plurals>
+    <plurals name="warn_stickers_not_downloaded">
+        <item quantity="one">%1$d sticker could not be downloaded and was left out of the pack.</item>
+        <item quantity="other">%1$d stickers could not be downloaded and were left out of the pack.</item>
     </plurals>
     <plurals name="warn_stickers_dropped">
         <item quantity="one">%1$d sticker could not be converted and was left out of the pack.</item>

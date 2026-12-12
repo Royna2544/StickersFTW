@@ -77,7 +77,7 @@ import com.royna.stickersftw.ui.components.DeleteTelegramPackConfirmDialog
 import com.royna.stickersftw.ui.components.NeutralBadge
 import com.royna.stickersftw.ui.components.PackStatusChip
 import com.royna.stickersftw.ui.components.StickerThumbnail
-import com.royna.stickersftw.ui.components.TelegramFreshnessBadge
+import com.royna.stickersftw.ui.components.TelegramPackBadge
 import com.royna.stickersftw.ui.components.WhatsappFreshnessBadge
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -156,7 +156,7 @@ fun PackDetailScreen(
                 },
                 actions = {
                     if (pack != null) {
-                        if (pack.origin == PackOrigin.Imported) {
+                        if (pack.origin == PackOrigin.Imported && pack.status == PackStatus.Ready) {
                             IconButton(
                                 onClick = {
                                     isForceRefreshing = true
@@ -538,7 +538,7 @@ private fun PackHeroCard(pack: StickerPack) {
                     )
                 }
                 WhatsappFreshnessBadge(pack.whatsappFreshness)
-                TelegramFreshnessBadge(pack.telegramFreshness)
+                TelegramPackBadge(pack)
             }
             Spacer(Modifier.height(12.dp))
             Text(
@@ -547,7 +547,7 @@ private fun PackHeroCard(pack: StickerPack) {
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
             )
-            if (pack.origin == PackOrigin.Imported) {
+            if (pack.origin == PackOrigin.Imported && pack.status == PackStatus.Ready) {
                 val convertedVersionName = pack.convertedAppVersionName
                 val convertedVersion: String = when {
                     !convertedVersionName.isNullOrBlank() -> convertedVersionName

@@ -452,7 +452,7 @@ private fun LabeledMiniFab(
         }
         Spacer(Modifier.width(10.dp))
         androidx.compose.material3.SmallFloatingActionButton(onClick = onClick) {
-            Icon(imageVector = icon, contentDescription = null)
+            Icon(imageVector = icon, contentDescription = label)
         }
     }
 }
@@ -543,7 +543,7 @@ fun PackListCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     WhatsappFreshnessBadge(pack.whatsappFreshness)
-                    TelegramFreshnessBadge(pack.telegramFreshness)
+                    TelegramPackBadge(pack)
                 }
                 if (activeProgress != null) {
                     Spacer(Modifier.height(9.dp))

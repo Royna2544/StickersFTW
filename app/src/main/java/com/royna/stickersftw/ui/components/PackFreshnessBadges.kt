@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Schedule
@@ -26,6 +27,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.royna.stickersftw.R
+import com.royna.stickersftw.model.PackOrigin
+import com.royna.stickersftw.model.PackStatus
+import com.royna.stickersftw.model.StickerPack
 import com.royna.stickersftw.model.TelegramFreshnessState
 import com.royna.stickersftw.model.WhatsappFreshnessState
 import com.royna.stickersftw.ui.theme.PositiveGreen
@@ -59,10 +63,25 @@ fun WhatsappFreshnessBadge(
 }
 
 @Composable
-fun TelegramFreshnessBadge(
-    state: TelegramFreshnessState,
+fun TelegramPackBadge(
+    pack: StickerPack,
     modifier: Modifier = Modifier,
 ) {
+    // An import has a Telegram source, independent of the user's push history.
+    // The row exists even before the first fetch, so wait for a completed import.
+    if (pack.origin == PackOrigin.Imported) {
+        if (pack.status == PackStatus.Ready) {
+            TargetFreshnessBadge(
+                label = stringResource(R.string.telegram_imported),
+                platformIcon = Icons.AutoMirrored.Rounded.Send,
+                statusIcon = Icons.Rounded.Download,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = modifier,
+            )
+        }
+        return
+    }
+    val state = pack.telegramFreshness
     val label = stringResource(
         when (state) {
             TelegramFreshnessState.NotPushed -> R.string.freshness_telegram_not_pushed

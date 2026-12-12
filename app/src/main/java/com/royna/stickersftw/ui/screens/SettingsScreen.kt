@@ -70,6 +70,7 @@ import com.royna.stickersftw.model.ThemeMode
 import com.royna.stickersftw.ui.ServerUrlSaveResult
 import com.royna.stickersftw.ui.components.PageHeader
 import com.royna.stickersftw.ui.theme.appButtonColors
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 internal const val TELEGRAM_START_PAYLOAD = "ftw_connect_v1"
 
@@ -651,6 +652,15 @@ private fun ThemeChoice(
     }
 }
 
+// The server URL is also used to build thumbnail paths. A query or
+// fragment would absorb the appended /v1/... path.
+internal fun validServerUrl(input: String): Boolean {
+    val value = input.trim()
+    if (!value.startsWith("http://", true) && !value.startsWith("https://", true)) return false
+    val url = value.toHttpUrlOrNull() ?: return false
+    return url.query == null && url.fragment == null
+}
+
 @Composable
 private fun ServerUrlDialog(
     initialValue: String,
@@ -659,7 +669,7 @@ private fun ServerUrlDialog(
     onSave: (String) -> Unit,
 ) {
     var value by remember(initialValue) { mutableStateOf(initialValue) }
-    val valid = value.startsWith("http://") || value.startsWith("https://")
+    val valid = validServerUrl(value)
 
     AlertDialog(
         onDismissRequest = { if (!isChecking) onDismiss() },

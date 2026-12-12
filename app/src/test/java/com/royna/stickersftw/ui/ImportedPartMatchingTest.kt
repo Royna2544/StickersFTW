@@ -22,6 +22,7 @@ class ImportedPartMatchingTest {
         )
 
         assertTrue(split.matchesImportedPart("set_by_bot", 1))
+        assertTrue(split.matchesImportedPart("SET_BY_BOT", 1))
         assertFalse(split.matchesImportedPart("set_by_bot", 0))
         assertFalse(split.matchesImportedPart("other_set", 1))
     }
@@ -40,5 +41,6 @@ class ImportedPartMatchingTest {
         )
 
         assertTrue(ordinary.matchesImportedPart("set_by_bot", 2))
+        assertTrue(ordinary.matchesImportedPart("SET_BY_BOT", 2))
     }
 }

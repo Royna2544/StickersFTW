@@ -132,8 +132,12 @@ class StickerPackRepository(private val appContext: Context) {
      * no retry, since this backs interactive "is this server reachable"
      * checks (Settings save, Convert page status) that need a prompt answer,
      * not a resilient background operation. */
-    suspend fun pingServer(backendConfig: TelegramBackendConfig): Boolean =
+    suspend fun pingServer(backendConfig: TelegramBackendConfig): Boolean = try {
         TelegramBackendProvider.resolve(backendConfig).ping()
+    } catch (_: IllegalArgumentException) {
+        // Older app versions could save malformed URLs such as "http://".
+        false
+    }
 
     fun observePacks(): Flow<List<StickerPack>> =
         packDao.observePacksWithStickers().map { list -> list.map { it.toUiModel() } }
@@ -729,9 +733,8 @@ class StickerPackRepository(private val appContext: Context) {
             return PreviewResult.Error(appContext.getString(R.string.err_enter_pack_link))
         }
 
-        val backend = TelegramBackendProvider.resolve(backendConfig)
         val result = try {
-            backend.getSet(shortName)
+            TelegramBackendProvider.resolve(backendConfig).getSet(shortName)
         } catch (e: Exception) {
             return PreviewResult.Error(describeNetworkError(e))
         }
@@ -801,9 +804,7 @@ class StickerPackRepository(private val appContext: Context) {
 
         convertAndPersistImportedPack(packId, backendConfig, input, shortNameInput, setDto, stickerDtos, titleSuffix, partIndex, bias, onMixedPack)
     }.catch { e ->
-        val message = e.message ?: appContext.getString(R.string.err_import_failed)
-        finalizePackFailed(packId, message)
-        emit(PackOperationProgress.Failed(message))
+        failImport(packId, e.message ?: appContext.getString(R.string.err_import_failed))
     }.flowOn(Dispatchers.IO)
 
     /** Re-fetches an already-imported pack's Telegram source and re-slices it
@@ -1433,8 +1434,8 @@ class StickerPackRepository(private val appContext: Context) {
             ?: return ForceRefreshResult.Failed(appContext.getString(R.string.err_pack_not_found))
         val setName = pack.telegramSetName
             ?: return ForceRefreshResult.Failed(appContext.getString(R.string.err_no_linked_telegram_source))
-        val backend = TelegramBackendProvider.resolve(backendConfig)
         val result = try {
+            val backend = TelegramBackendProvider.resolve(backendConfig)
             retryTransientErrors { backend.getSet(setName, force = true) }
         } catch (e: Exception) {
             return ForceRefreshResult.Failed(describeNetworkError(e))
@@ -1518,9 +1519,7 @@ class StickerPackRepository(private val appContext: Context) {
 
         convertAndPersistImportedPack(packId, backendConfig, input, shortNameInput, setDto, stickerDtos, " (Custom)", CUSTOM_PART_INDEX, bias, onMixedPack)
     }.catch { e ->
-        val message = e.message ?: appContext.getString(R.string.err_import_failed)
-        finalizePackFailed(packId, message)
-        emit(PackOperationProgress.Failed(message))
+        failImport(packId, e.message ?: appContext.getString(R.string.err_import_failed))
     }.flowOn(Dispatchers.IO)
 
     /** Resolves each sticker's displayable thumbnail URL -- instant for the
@@ -1551,18 +1550,17 @@ class StickerPackRepository(private val appContext: Context) {
         }.mapNotNull { (id, url) -> url?.let { id to it } }.toMap()
     }
 
-    /** Fetches and validates the sticker set's metadata, emitting a
-     * [PackOperationProgress.Failed] and returning null on any failure so
-     * callers can just bail out with `?: return@flow`. */
-    /** Records the failure on the pack row as well as reporting it to the UI.
-     * The two used to drift apart: every early return in an import emitted
-     * [PackOperationProgress.Failed] and left the row alone, which was
-     * invisible while the row didn't exist yet and stale once it did. */
+    /** A failed overwrite leaves the served revision intact. First attempts
+     * and retries still record their failure on the placeholder row. */
     private suspend fun FlowCollector<PackOperationProgress>.failImport(
         packId: String,
         message: String,
     ) {
-        finalizePackFailed(packId, message)
+        database.withTransaction {
+            if (packDao.getPack(packId)?.status != PackStatus.Ready.name) {
+                finalizePackFailed(packId, message)
+            }
+        }
         emit(PackOperationProgress.Failed(message))
     }
 
@@ -1669,13 +1667,29 @@ class StickerPackRepository(private val appContext: Context) {
         bias: ConversionBias = ConversionBias.Auto,
         onMixedPack: suspend (animated: Int, static: Int) -> Boolean = { _, _ -> false },
     ) {
+        val existing = packDao.getPack(packId)
+        if (existing?.status == PackStatus.Ready.name) {
+            // Overwrite stages the newly selected slice, unlike an update
+            // which replays the previous selection. Keep serving the old
+            // files until every replacement, including the tray, is ready.
+            return reimportAndReplaceImportedPack(
+                startingPack = existing,
+                backendConfig = backendConfig,
+                input = input,
+                shortNameInput = shortNameInput,
+                setDto = setDto,
+                stickerDtos = stickerDtos,
+                titleSuffix = titleSuffix,
+                bias = bias,
+                committedImportPartIndex = partIndex,
+                committedSourcePartIndex = partIndex.takeIf { it >= 0 },
+                legacyAnimatedSiblingId = null,
+            )
+        }
+
         val backend = TelegramBackendProvider.resolve(backendConfig)
         val now = System.currentTimeMillis()
-        // If this packId already exists, we're re-running an update: wipe the
-        // previous slice's rows and files before laying down the fresh one,
-        // and preserve user state (pin/whatsapp) that has nothing to do with
-        // the pack's content.
-        val existing = packDao.getPack(packId)
+        // Only an unfinished attempt can be discarded before downloading.
         val packDirForWipe = File(appContext.filesDir, "packs/$packId")
         if (existing != null) {
             stickerDao.deleteForPack(packId)
@@ -1778,7 +1792,7 @@ class StickerPackRepository(private val appContext: Context) {
 
         if (downloadedFiles.isEmpty()) {
             val message = appContext.getString(R.string.err_no_stickers_downloaded)
-            finalizePackFailed(packId, message)
+            finalizePackFailed(packId, message, stickerCount = 0)
             emit(PackOperationProgress.Failed(message))
             return
         }
@@ -1834,19 +1848,34 @@ class StickerPackRepository(private val appContext: Context) {
                 }
             }
         }
-        // Derived from what conversion actually produced, not from the
-        // source's nominal format -- see StickerConversionPipeline.
-        //
-        // WhatsApp accepts a pack that is entirely animated or entirely
-        // static, never a mix, so one side has to give. Which side is the
-        // user's call, and it used to be made silently by majority: a pack of
-        // 26 stills and 2 animations quietly flattened both animations to
-        // their first frame with nothing said.
-        // A sticker the decoder refused leaves the pack smaller than the count
-        // recorded when it was queued for download. Left unreconciled the pack
-        // claims stickers it does not have, and the user is told nothing at
-        // all -- which is how a 4-sticker pack shipped 3 without a word.
+        // The preview checked the source count. WhatsApp only sees the files
+        // that survived both download and conversion.
+        if (convertedCount < SizeBudget.MIN_STICKERS) {
+            val message = if (convertedCount == 0) {
+                appContext.getString(R.string.err_no_stickers_converted)
+            } else {
+                appContext.getString(
+                    R.string.err_import_too_few_converted,
+                    convertedCount,
+                    total,
+                    SizeBudget.MIN_STICKERS,
+                )
+            }
+            finalizePackFailed(packId, message, stickerCount = convertedCount)
+            emit(PackOperationProgress.Failed(message))
+            return
+        }
+
+        // Count losses before any successful stickers move to a split pack.
         val warnings = mutableListOf<String>()
+        val missingDownloads = total - downloadedFiles.size
+        if (missingDownloads > 0) {
+            warnings += appContext.resources.getQuantityString(
+                R.plurals.warn_stickers_not_downloaded,
+                missingDownloads,
+                missingDownloads,
+            )
+        }
         val droppedCount = downloadedFiles.size - convertedCount
         if (droppedCount > 0) {
             warnings += appContext.resources.getQuantityString(
@@ -1892,13 +1921,6 @@ class StickerPackRepository(private val appContext: Context) {
             }
         }
         reconcileWhatsappAnimatedMismatches(convertedForFixup, packIsAnimated, bias)
-
-        if (convertedCount == 0) {
-            val message = appContext.getString(R.string.err_no_stickers_converted)
-            finalizePackFailed(packId, message)
-            emit(PackOperationProgress.Failed(message))
-            return
-        }
 
         emit(PackOperationProgress.Progress(appContext.getString(R.string.stage_building_tray_icon), 0.9f))
         val trayFile = File(packDir, "tray.webp")
@@ -2978,7 +3000,7 @@ class StickerPackRepository(private val appContext: Context) {
     }
 
     fun extractShortName(input: String): String =
-        input.trim().trimEnd('/').substringAfterLast('/')
+        input.trim().substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')
 
     private fun sanitizeFileName(raw: String): String =
         raw.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.ifBlank { "sticker" }
@@ -3277,8 +3299,14 @@ class StickerPackRepository(private val appContext: Context) {
         packDao.upsert(transform(current).copy(updatedAtMillis = System.currentTimeMillis()))
     }
 
-    private suspend fun finalizePackFailed(packId: String, message: String) {
-        updatePack(packId) { it.copy(status = PackStatus.Failed.name, errorMessage = message) }
+    private suspend fun finalizePackFailed(packId: String, message: String, stickerCount: Int? = null) {
+        updatePack(packId) {
+            it.copy(
+                status = PackStatus.Failed.name,
+                errorMessage = message,
+                stickerCount = stickerCount ?: it.stickerCount,
+            )
+        }
     }
 
     internal suspend fun finalizePackReady(

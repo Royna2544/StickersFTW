@@ -45,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +82,7 @@ data class ReimportUpdatedPackPrompt(
 
 internal fun StickerPack.matchesImportedPart(shortName: String, partIndex: Int): Boolean =
     origin == PackOrigin.Imported &&
-        telegramSetName == shortName &&
+        telegramSetName.equals(shortName, ignoreCase = true) &&
         (importPartIndex == partIndex || sourcePartIndex == partIndex)
 
 /** Synchronous gate between a Create button click and the coroutine that
@@ -292,7 +293,8 @@ class AppViewModel(
         // compose against this value. Seeding the theme from the synchronous
         // cache keeps them on the user's actual choice instead of briefly
         // resolving ThemeMode.System against the system setting.
-        initialValue = AppSettings(themeMode = ThemeModeCache.read(application)),
+        // Do not ping the placeholder URL before reading the real backend and opt-out.
+        initialValue = AppSettings(themeMode = ThemeModeCache.read(application), pingTestsEnabled = false),
     )
 
     val packs: StateFlow<List<StickerPack>> = packRepository.observePacks().stateIn(
@@ -337,14 +339,15 @@ class AppViewModel(
      * tests are disabled in Settings, leaving the status "Unknown" rather
      * than claiming a reachability it never actually checked. */
     fun checkServerConnection() {
+        serverCheckJob?.cancel()
         if (!settings.value.pingTestsEnabled) {
             _serverStatus.value = ServerConnectionStatus.Unknown
             return
         }
-        serverCheckJob?.cancel()
         serverCheckJob = viewModelScope.launch {
             _serverStatus.value = ServerConnectionStatus.Checking
             val reachable = packRepository.pingServer(settings.value.backendConfig)
+            ensureActive()
             _serverStatus.value = if (reachable) ServerConnectionStatus.Connected else ServerConnectionStatus.Failed
         }
     }
@@ -378,22 +381,8 @@ class AppViewModel(
     private val _botUsername = MutableStateFlow<String?>(null)
     val botUsername: StateFlow<String?> = _botUsername.asStateFlow()
 
-    /** Null while the fetch is in flight; the screen shows a spinner. Held
-     * per-visit rather than cached, since the whole point is to reflect what
-     * Telegram has right now. */
-    private val _updateDiff = MutableStateFlow<PackUpdateDiffResult?>(null)
-    val updateDiff: StateFlow<PackUpdateDiffResult?> = _updateDiff.asStateFlow()
-
-    fun loadUpdateDiff(packId: String) {
-        _updateDiff.value = null
-        viewModelScope.launch {
-            _updateDiff.value = packRepository.computeUpdateDiff(packId, settings.value.backendConfig)
-        }
-    }
-
-    fun clearUpdateDiff() {
-        _updateDiff.value = null
-    }
+    suspend fun loadUpdateDiff(packId: String): PackUpdateDiffResult =
+        packRepository.computeUpdateDiff(packId, settings.value.backendConfig)
 
     private val _isRefreshingPacks = MutableStateFlow(false)
     val isRefreshingPacks: StateFlow<Boolean> = _isRefreshingPacks.asStateFlow()
@@ -413,14 +402,20 @@ class AppViewModel(
     private val _customPickerThumbnails = MutableStateFlow<Map<String, String>>(emptyMap())
     val customPickerThumbnails: StateFlow<Map<String, String>> = _customPickerThumbnails.asStateFlow()
 
+    private var previewJob: Job? = null
+    private var thumbnailsJob: Job? = null
+
     fun loadCustomPickerThumbnails() {
         val preview = _importPreview.value as? ImportPreviewUiState.Loaded ?: return
-        viewModelScope.launch {
-            _customPickerThumbnails.value = packRepository.resolveThumbnailUrls(
+        thumbnailsJob?.cancel()
+        thumbnailsJob = viewModelScope.launch {
+            val urls = packRepository.resolveThumbnailUrls(
                 settings.value.backendConfig,
                 preview.shortName,
                 preview.stickers,
             )
+            ensureActive()
+            _customPickerThumbnails.value = urls
         }
     }
 
@@ -735,11 +730,14 @@ class AppViewModel(
         // The sticker order/contents could differ from any earlier preview
         // of "the same" pack (edited server-side), so any previously picked
         // custom selection is no longer trustworthy -- start clean.
-        _customSelection.value = null
-        _customPickerThumbnails.value = emptyMap()
+        resetPreview()
         _importPreview.value = ImportPreviewUiState.Loading
-        viewModelScope.launch {
-            _importPreview.value = when (val result = packRepository.previewTelegramPack(settings.value.backendConfig, input)) {
+        previewJob = viewModelScope.launch {
+            val result = packRepository.previewTelegramPack(settings.value.backendConfig, input)
+            // The repository can translate cancellation into a network error.
+            // Never write that result over a later edit or a different preview.
+            ensureActive()
+            _importPreview.value = when (result) {
                 is PreviewResult.Loaded -> ImportPreviewUiState.Loaded(
                     shortName = result.preview.shortName,
                     title = result.preview.title,
@@ -755,6 +753,8 @@ class AppViewModel(
     }
 
     fun resetPreview() {
+        previewJob?.cancel()
+        thumbnailsJob?.cancel()
         _importPreview.value = ImportPreviewUiState.Idle
         _customSelection.value = null
         _customPickerThumbnails.value = emptyMap()
@@ -788,10 +788,11 @@ class AppViewModel(
      * screen is driven by [pendingNavigation], not a return value, since a
      * duplicate has to wait on the user's answer first. */
     fun startImportCustom() {
-        val selected = _customSelection.value ?: emptySet()
-        val shortName = packRepository.extractShortName(lastPreviewInput)
-        startImportOrPromptOverwrite(shortName, StickerPackRepository.CUSTOM_PART_INDEX) { packId, title ->
-            PackOperationRequest.ImportCustom(packId, title, lastPreviewInput, selected)
+        val selected = _customSelection.value ?: return
+        val preview = _importPreview.value as? ImportPreviewUiState.Loaded ?: return
+        val input = lastPreviewInput
+        startImportOrPromptOverwrite(preview.shortName, StickerPackRepository.CUSTOM_PART_INDEX) { packId, title ->
+            PackOperationRequest.ImportCustom(packId, title, input, selected)
         }
     }
 
@@ -801,8 +802,9 @@ class AppViewModel(
      * prompts to overwrite instead of silently creating a duplicate entry --
      * see [duplicatePrompt] and [pendingNavigation]. */
     fun startImport(input: String, partIndex: Int = 0) {
-        val shortName = packRepository.extractShortName(input)
-        startImportOrPromptOverwrite(shortName, partIndex) { packId, title ->
+        val preview = _importPreview.value as? ImportPreviewUiState.Loaded ?: return
+        if (input != lastPreviewInput) return
+        startImportOrPromptOverwrite(preview.shortName, partIndex) { packId, title ->
             PackOperationRequest.Import(packId, title, input, partIndex)
         }
     }
@@ -819,7 +821,7 @@ class AppViewModel(
             allPacks.any { sibling ->
                 sibling.id != base.id &&
                     sibling.origin == PackOrigin.Imported &&
-                    sibling.telegramSetName == shortName &&
+                    sibling.telegramSetName.equals(shortName, ignoreCase = true) &&
                     sibling.importPartIndex == StickerPackRepository.ANIMATED_SPLIT_PART_INDEX &&
                     sibling.title == base.title + animatedSuffix
             }
@@ -1296,7 +1298,7 @@ class AppViewModel(
      * and tapping it later reopens the Conversion screen for an operation that
      * finished long ago. */
     fun dismissOperationNotification(packId: String) {
-        PackOperationNotifier.cancel(getApplication(), packId)
+        PackOperationNotifier.dismissResult(getApplication(), packId)
     }
 
     /** Only one pack may download/convert/publish at a time -- the server

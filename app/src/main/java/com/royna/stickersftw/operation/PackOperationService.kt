@@ -17,12 +17,12 @@ import com.royna.stickersftw.model.backendConfig
 import com.royna.stickersftw.notifications.PackOperationNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Runs one pack operation as a foreground service.
  *
@@ -40,12 +40,17 @@ import kotlinx.coroutines.launch
  * Typed dataSync rather than shortService: shortService caps out at three
  * minutes and cannot be extended, and these routinely run past that. */
 class PackOperationService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var job: Job? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var latestStartId = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // A second start still advances Android's start ID. Keep the active
+        // job and its progress intact, then stop using the latest ID.
+        latestStartId = startId
+        if (PackOperationController.isRunning) return START_NOT_STICKY
+
         val request = PackOperationRequest.readFrom(intent)
         if (request == null) {
             stopSelf(startId)
@@ -53,6 +58,7 @@ class PackOperationService : Service() {
         }
 
         PackOperationNotifier.ensureChannel(this)
+        PackOperationNotifier.dismissResult(this, request.packId)
         // Must happen within a few seconds of the start call or Android kills
         // the process, so it uses whatever is already known rather than
         // waiting for the first real progress.
@@ -61,15 +67,6 @@ class PackOperationService : Service() {
             getString(R.string.stage_starting),
             0f,
         )
-
-        if (!PackOperationController.canStart(request.packId)) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
-        if (PackOperationController.isRunningFor(request.packId)) {
-            // Already running this exact pack -- the caller is re-attaching.
-            return START_NOT_STICKY
-        }
 
         val startedAt = System.currentTimeMillis()
         PackOperationController.publish(
@@ -81,25 +78,32 @@ class PackOperationService : Service() {
             ),
         )
 
-        job?.cancel()
-        job = scope.launch {
+        scope.launch {
             var slowFormat = false
+            var result: PackOperationProgress? = null
+            fun report(progress: PackOperationProgress) {
+                // The visible Conversion screen can dismiss the result as
+                // soon as the UI state changes, so always post it first.
+                notify(request, progress)
+                PackOperationController.publish(progress.toUiState(request.packId, startedAt, slowFormat))
+            }
             try {
-                buildFlow(request).collect { progress ->
-                    if (progress is PackOperationProgress.Progress && progress.slowFormat) slowFormat = true
-                    // Notify before publishing, not after. The Conversion
-                    // screen clears this notification the moment it renders a
-                    // finished operation, so if the state went out first that
-                    // clear could land before the very notification it means
-                    // to remove -- and the stale one would sit there for good.
-                    notify(request, progress)
-                    PackOperationController.publish(progress.toUiState(request.packId, startedAt, slowFormat))
+                withContext(Dispatchers.Default) {
+                    buildFlow(request).collect { progress ->
+                        if (progress is PackOperationProgress.Progress) {
+                            if (progress.slowFormat) slowFormat = true
+                            report(progress)
+                        } else {
+                            result = progress
+                        }
+                    }
                 }
             } finally {
-                // DETACH so the terminal success/failure notification survives
-                // the service going away.
-                ServiceCompat.stopForeground(this@PackOperationService, ServiceCompat.STOP_FOREGROUND_DETACH)
-                stopSelf(startId)
+                // Serialize the handoff with Activity resume and subsequent
+                // starts. The tagged result is independent of FGS progress.
+                ServiceCompat.stopForeground(this@PackOperationService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                result?.let(::report)
+                stopSelf(latestStartId)
             }
         }
         return START_NOT_STICKY

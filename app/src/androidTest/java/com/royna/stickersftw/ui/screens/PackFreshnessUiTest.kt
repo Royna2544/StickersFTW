@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,7 +19,7 @@ import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
 import com.royna.stickersftw.model.TelegramFreshnessState
 import com.royna.stickersftw.model.WhatsappFreshnessState
-import com.royna.stickersftw.ui.components.TelegramFreshnessBadge
+import com.royna.stickersftw.ui.components.TelegramPackBadge
 import com.royna.stickersftw.ui.components.WhatsappFreshnessBadge
 import com.royna.stickersftw.ui.components.ReimportUpdatedPackDialog
 import org.junit.Assert.assertEquals
@@ -38,7 +39,7 @@ class PackFreshnessUiTest {
             MaterialTheme {
                 Column {
                     WhatsappFreshnessState.entries.forEach { WhatsappFreshnessBadge(it) }
-                    TelegramFreshnessState.entries.forEach { TelegramFreshnessBadge(it) }
+                    TelegramFreshnessState.entries.forEach { TelegramPackBadge(pack(telegram = it)) }
                 }
             }
         }
@@ -103,10 +104,60 @@ class PackFreshnessUiTest {
 
     @Test
     fun myPacksCardShowsBothTargetStates() {
-        val item = pack(
-            whatsapp = WhatsappFreshnessState.NeedsRefresh,
-            telegram = TelegramFreshnessState.OutOfDate,
+        showMyPacks(
+            pack(
+                whatsapp = WhatsappFreshnessState.NeedsRefresh,
+                telegram = TelegramFreshnessState.OutOfDate,
+            ),
         )
+
+        composeRule.onNodeWithText(context.getString(R.string.freshness_whatsapp_needs_refresh))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.freshness_telegram_out_of_date))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun importedCardShowsSourceEvenWhenAnUpdateIsAvailable() {
+        showMyPacks(pack(origin = PackOrigin.Imported).copy(updateAvailable = true))
+
+        composeRule.onNodeWithText(context.getString(R.string.telegram_imported)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.freshness_telegram_not_pushed))
+            .assertCountEquals(0)
+        composeRule.onAllNodesWithText(context.getString(R.string.freshness_telegram_current))
+            .assertCountEquals(0)
+    }
+
+    @Test
+    fun importedDetailAllowsSourceRefreshWithoutPublishOrRemoteDelete() {
+        showDetail(pack(origin = PackOrigin.Imported))
+
+        composeRule.onNodeWithText(context.getString(R.string.telegram_imported)).assertIsDisplayed()
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_force_refresh))
+            .assertCountEquals(1)
+        listOf(
+            R.string.freshness_telegram_not_pushed,
+            R.string.action_push_to_telegram,
+            R.string.action_finish_push_to_telegram,
+            R.string.action_delete_from_telegram_and_local,
+        ).forEach { label ->
+            composeRule.onAllNodesWithText(context.getString(label)).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun failedImportDoesNotClaimSuccessOrOfferAnUpdateCheck() {
+        showDetail(pack(origin = PackOrigin.Imported).copy(status = PackStatus.Failed))
+
+        composeRule.onAllNodesWithText(context.getString(R.string.telegram_imported))
+            .assertCountEquals(0)
+        composeRule.onAllNodesWithText(context.getString(R.string.freshness_telegram_not_pushed))
+            .assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_force_refresh))
+            .assertCountEquals(0)
+    }
+
+    private fun showMyPacks(item: StickerPack) {
         composeRule.setContent {
             MaterialTheme {
                 MyPacksScreen(
@@ -122,11 +173,6 @@ class PackFreshnessUiTest {
                 )
             }
         }
-
-        composeRule.onNodeWithText(context.getString(R.string.freshness_whatsapp_needs_refresh))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.freshness_telegram_out_of_date))
-            .assertIsDisplayed()
     }
 
     @Test
@@ -264,6 +310,7 @@ class PackFreshnessUiTest {
         title = "Fresh pack",
         author = "Author",
         origin = origin,
+        telegramSetName = if (origin == PackOrigin.Imported) "fresh_pack" else null,
         stickerCount = 3,
         isAnimated = false,
         status = PackStatus.Ready,

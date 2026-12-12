@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.royna.stickersftw.data.ThemeModeCache
 import com.royna.stickersftw.model.ThemeMode
+import com.royna.stickersftw.notifications.PackOperationNotifier
 import com.royna.stickersftw.ui.AppViewModel
 import com.royna.stickersftw.ui.theme.StickersFtwTheme
 import com.royna.stickersftw.ui.theme.resolveDarkTheme
@@ -91,6 +92,13 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Returning via Recents may deliver no Intent. A launcher start can
+        // also land on any screen, including after the process was recreated.
+        PackOperationNotifier.dismissResults(this)
     }
 
     /** Prevents a consumed notification destination from replaying after an
