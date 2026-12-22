@@ -88,13 +88,17 @@ internal fun WhatsappPartsBadge(parts: List<StickerPack>) {
         WhatsappFreshnessBadge(first)
         return
     }
-    val current = parts.count { it.whatsappFreshness == WhatsappFreshnessState.Current }
-    val stale = parts.any { it.whatsappFreshness == WhatsappFreshnessState.NeedsRefresh }
-    val label = if (stale) R.string.pack_parts_whatsapp_current else R.string.pack_parts_whatsapp_added
+    val stale = parts.count { it.whatsappFreshness == WhatsappFreshnessState.NeedsRefresh }
+    val label = if (stale > 0) {
+        stringResource(R.string.pack_parts_whatsapp_needs_refresh, stale, parts.size)
+    } else {
+        val current = parts.count { it.whatsappFreshness == WhatsappFreshnessState.Current }
+        stringResource(R.string.pack_parts_whatsapp_added, current, parts.size)
+    }
     TargetFreshnessBadge(
-        label = stringResource(label, current, parts.size),
-        statusIcon = if (stale) Icons.Rounded.Refresh else Icons.Rounded.Schedule,
-        color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = label,
+        statusIcon = if (stale > 0) Icons.Rounded.Refresh else Icons.Rounded.Schedule,
+        color = if (stale > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier,
     )
 }

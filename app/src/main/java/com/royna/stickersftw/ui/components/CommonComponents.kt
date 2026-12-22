@@ -521,10 +521,10 @@ fun PackListCard(
     onClick: () -> Unit,
     onTogglePinned: () -> Unit,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
     onRequestUpdate: () -> Unit = {},
     onDisableUpdates: () -> Unit = {},
     activeProgress: Float? = null,
-    modifier: Modifier = Modifier,
     partNumber: Int? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }

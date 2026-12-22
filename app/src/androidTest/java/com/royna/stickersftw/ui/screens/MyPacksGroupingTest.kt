@@ -100,6 +100,21 @@ class MyPacksGroupingTest {
     }
 
     @Test
+    fun stalePartsAreCountedSeparatelyFromMissingAndCurrentParts() {
+        val stale = first.copy(
+            id = "stale",
+            importPartIndex = 2,
+            sourcePartIndex = 2,
+            whatsappFreshness = WhatsappFreshnessState.NeedsRefresh,
+        )
+        showPacks(packs = listOf(first, second, stale))
+        composeRule.onNodeWithText(context.getString(R.string.pack_parts_whatsapp_needs_refresh, 1, 3))
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.freshness_whatsapp_current))
+            .assertCountEquals(0)
+    }
+
+    @Test
     fun choosingTheRunningPartResumesItsConversion() {
         showPacks(ConversionUiState(packId = first.id, isRunning = true, progress = 0.4f))
         openGroup()
@@ -169,11 +184,14 @@ class MyPacksGroupingTest {
         composeRule.onNodeWithText(partLabel(number)).assertIsDisplayed()
     }
 
-    private fun showPacks(active: ConversionUiState = ConversionUiState()) {
+    private fun showPacks(
+        active: ConversionUiState = ConversionUiState(),
+        packs: List<StickerPack> = listOf(second, first),
+    ) {
         composeRule.setContent {
             MaterialTheme {
                 MyPacksScreen(
-                    packs = listOf(second, first),
+                    packs = packs,
                     onOpenPack = { opened += it },
                     onTogglePinned = { pinChanges += it },
                     onDeletePack = {},
