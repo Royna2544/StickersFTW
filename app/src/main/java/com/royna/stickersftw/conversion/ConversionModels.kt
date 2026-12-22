@@ -1,6 +1,25 @@
 package com.royna.stickersftw.conversion
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.util.Log
+import androidx.annotation.StringRes
+import com.royna.stickersftw.R
+import kotlin.coroutines.cancellation.CancellationException
+
+internal fun PlannerResult.Rejected<*>.message(context: Context): String =
+    context.resources.getQuantityString(R.plurals.err_pack_too_few_stickers, count, count, minimum)
+
+/** Keep technical codec exceptions in the log. Only failures we can
+ * describe with a localized message should override the fallback. */
+internal class EncodingFailure(@StringRes val reason: Int, vararg val args: Any) : Exception()
+
+internal fun Exception.asEncodingFailure(context: Context, @StringRes fallback: Int): ConversionOutcome.Failed {
+    if (this is CancellationException) throw this
+    if (this is EncodingFailure) return ConversionOutcome.Failed(context.getString(reason, *args))
+    Log.w("StickerConversion", this)
+    return ConversionOutcome.Failed(context.getString(fallback))
+}
 
 data class TimedFrame(val timestampMs: Long, val bitmap: Bitmap)
 

@@ -118,6 +118,16 @@ class PackFreshnessUiTest {
     }
 
     @Test
+    fun animatedPackUsesTheLocalizedCountAndKindTogether() {
+        val animated = pack().copy(isAnimated = true)
+        showDetail(animated)
+
+        val count = animated.stickerCount
+        val label = context.resources.getQuantityString(R.plurals.animated_stickers_count, count, count)
+        composeRule.onNodeWithText(label).assertIsDisplayed()
+    }
+
+    @Test
     fun importedCardShowsSourceEvenWhenAnUpdateIsAvailable() {
         showMyPacks(pack(origin = PackOrigin.Imported).copy(updateAvailable = true))
 
@@ -246,7 +256,7 @@ class PackFreshnessUiTest {
             }
         }
 
-        composeRule.onNodeWithText("The pack is updated on Telegram, reimport anyway?")
+        composeRule.onNodeWithText(context.getString(R.string.reimport_updated_pack_message))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.action_yes)).performClick()
 

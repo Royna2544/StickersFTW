@@ -1,9 +1,11 @@
 package com.royna.stickersftw.conversion
 
+import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import com.royna.stickersftw.R
 import com.royna.stickersftw.model.MediaCrop
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ object TelegramVideoConverter {
     }
 
     suspend fun convert(
+        context: Context,
         input: File,
         output: File,
         targetPx: Int,
@@ -38,7 +41,7 @@ object TelegramVideoConverter {
                 effectiveTrimDurationMs(trimDurationMs, SizeBudget.TELEGRAM_MAX_DURATION_MS),
                 startMs = trimStartMs,
                 crop = crop,
-            ) ?: return@withContext ConversionOutcome.Failed("Could not decode video frames.")
+            ) ?: return@withContext ConversionOutcome.Failed(context.getString(R.string.err_decode_video_frames))
 
             try {
                 for (bitrate in BITRATE_STEPS_BPS) {
@@ -50,13 +53,13 @@ object TelegramVideoConverter {
                     if (bitrate == BITRATE_STEPS_BPS.last()) {
                         return@withContext ConversionOutcome.Success(
                             size,
-                            warning = "Video sticker is ${size / 1024}KB, over the ${maxBytes / 1024}KB budget.",
+                            warning = context.getString(R.string.warn_video_sticker_too_large, size / 1024, maxBytes / 1024),
                         )
                     }
                 }
-                ConversionOutcome.Failed("Video encoding failed.")
+                ConversionOutcome.Failed(context.getString(R.string.err_encode_video))
             } catch (e: Exception) {
-                ConversionOutcome.Failed(e.message ?: "Video encoding failed on this device.")
+                e.asEncodingFailure(context, R.string.err_encode_video_device)
             }
         }
 
@@ -135,7 +138,7 @@ object TelegramVideoConverter {
                 }
                 outputBufferIndex >= 0 -> {
                     val encodedData = codec.getOutputBuffer(outputBufferIndex)
-                        ?: throw IllegalStateException("Encoder output buffer was null.")
+                        ?: throw EncodingFailure(R.string.err_encoder_no_buffer)
 
                     if (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
                         bufferInfo.size = 0

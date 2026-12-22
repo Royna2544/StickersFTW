@@ -1,5 +1,7 @@
 package com.royna.stickersftw.conversion
 
+import android.content.Context
+import com.royna.stickersftw.R
 import com.royna.stickersftw.model.ConversionBias
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -70,6 +72,7 @@ object WebpAnimationEncoder {
     }
 
     suspend fun encode(
+        context: Context,
         frames: List<TimedFrame>,
         targetPx: Int,
         output: File,
@@ -80,7 +83,7 @@ object WebpAnimationEncoder {
         totalDurationMs: Long? = null,
         bias: ConversionBias = ConversionBias.Auto,
     ): ConversionOutcome {
-        if (frames.isEmpty()) return ConversionOutcome.Failed("No frames to encode.")
+        if (frames.isEmpty()) return ConversionOutcome.Failed(context.getString(R.string.err_encode_no_frames))
 
         output.parentFile?.mkdirs()
 
@@ -92,7 +95,7 @@ object WebpAnimationEncoder {
             frames.map { it.timestampMs },
             totalDurationMs,
         )?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt()
-            ?: return ConversionOutcome.Failed("Could not determine animation duration.")
+            ?: return ConversionOutcome.Failed(context.getString(R.string.err_animation_duration))
 
         // Deliberately after the endpoint above, which is resolved from the
         // complete timeline: dropping a frame that shares an instant with its
@@ -126,8 +129,7 @@ object WebpAnimationEncoder {
                         ENCODE_METHOD,
                     )
                 } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    return ConversionOutcome.Failed(e.message ?: "Animated WebP encoding failed.")
+                    return e.asEncodingFailure(context, R.string.err_encode_animated_webp)
                 }
 
                 output.writeBytes(bytes)
@@ -195,8 +197,13 @@ object WebpAnimationEncoder {
             // low end.
             if (currentFrames.size <= MIN_FRAMES_FLOOR) {
                 return ConversionOutcome.Failed(
-                    "Animated WebP still ${lastSize / 1024}KB at ${currentFrames.size} frames and lowest " +
-                        "quality -- exceeds the ${maxBytes / 1024}KB budget.",
+                    context.resources.getQuantityString(
+                        R.plurals.err_animation_too_large,
+                        currentFrames.size,
+                        lastSize / 1024,
+                        currentFrames.size,
+                        maxBytes / 1024,
+                    ),
                 )
             }
             smallestFailingCount = currentFrames.size
@@ -287,6 +294,7 @@ object WebpAnimationEncoder {
      * core instead encodes the image once and directly muxes that same image
      * bitstream into two ANMF chunks. */
     suspend fun encodeRepeatedFrame(
+        context: Context,
         frame: TimedFrame,
         targetPx: Int,
         output: File,
@@ -295,8 +303,12 @@ object WebpAnimationEncoder {
     ): ConversionOutcome {
         if (frame.bitmap.width != targetPx || frame.bitmap.height != targetPx) {
             return ConversionOutcome.Failed(
-                "Repeated frame must be ${targetPx}x$targetPx, got " +
-                    "${frame.bitmap.width}x${frame.bitmap.height}.",
+                context.getString(
+                    R.string.err_repeated_frame_dimensions,
+                    targetPx,
+                    frame.bitmap.width,
+                    frame.bitmap.height,
+                ),
             )
         }
         output.parentFile?.mkdirs()
@@ -313,17 +325,15 @@ object WebpAnimationEncoder {
                     method = ENCODE_METHOD,
                 )
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                return ConversionOutcome.Failed(e.message ?: "Animated WebP encoding failed.")
-            } ?: return ConversionOutcome.Failed("Could not mux the repeated-frame animation.")
+                return e.asEncodingFailure(context, R.string.err_encode_animated_webp)
+            } ?: return ConversionOutcome.Failed(context.getString(R.string.err_mux_repeated_frame))
 
             output.writeBytes(bytes)
             lastSize = bytes.size
             if (bytes.size in 1..maxBytes) return ConversionOutcome.Success(bytes.size)
         }
         return ConversionOutcome.Failed(
-            "Repeated-frame WebP is ${lastSize / 1024}KB at lowest quality -- " +
-                "exceeds the ${maxBytes / 1024}KB budget.",
+            context.getString(R.string.err_repeated_frame_too_large, lastSize / 1024, maxBytes / 1024),
         )
     }
 
@@ -340,19 +350,19 @@ object WebpAnimationEncoder {
             height = targetPx,
             loopCount = 0,
             minimizeSize = minimizeSize,
-        ) ?: error("Could not start the WebP encoder.")
+        ) ?: throw EncodingFailure(R.string.err_webp_encoder_start)
 
         return encoder.use {
             if (!it.configure(quality.toFloat(), alphaQualityFor(quality), method)) {
-                error("Rejected WebP settings at quality $quality and method $method.")
+                throw EncodingFailure(R.string.err_webp_settings, quality, method)
             }
             for (frame in frames) {
                 coroutineContext.ensureActive()
                 if (!it.addFrame(frame.bitmap, frame.timestampMs.toInt())) {
-                    error("Could not add a frame to the animation.")
+                    throw EncodingFailure(R.string.err_animation_add_frame)
                 }
             }
-            it.assemble(totalDurationMs) ?: error("Could not assemble the animation.")
+            it.assemble(totalDurationMs) ?: throw EncodingFailure(R.string.err_animation_assemble)
         }
     }
 }

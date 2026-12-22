@@ -47,6 +47,7 @@ class MainActivity : ComponentActivity() {
         // shift it.
         applyEdgeToEdge(startupThemeMode.resolveDarkTheme(resources))
         super.onCreate(savedInstanceState)
+        PackOperationNotifier.ensureChannel(this, createIfMissing = false)
         pendingPackId = intent?.getStringExtra(EXTRA_PACK_ID)
         // The ViewModel claims an initial SEND only once. It survives a
         // configuration replacement along with the exact batch instance (or

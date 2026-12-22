@@ -37,7 +37,7 @@ class StickerGridScreenTest {
         }
 
         composeRule
-            .onNodeWithContentDescription("${context.getString(R.string.sticker_editor_sticker)} 1")
+            .onNodeWithContentDescription(context.getString(R.string.sticker_editor_sticker, 1))
             .performClick()
 
         composeRule.onNodeWithText(context.getString(R.string.sticker_editor_edit_visual))
@@ -68,7 +68,7 @@ class StickerGridScreenTest {
         }
 
         val actions = composeRule
-            .onNodeWithContentDescription("${context.getString(R.string.sticker_editor_sticker)} 2")
+            .onNodeWithContentDescription(context.getString(R.string.sticker_editor_sticker, 2))
             .fetchSemanticsNode()
             .config[SemanticsActions.CustomActions]
         composeRule.runOnIdle {
@@ -104,7 +104,7 @@ class StickerGridScreenTest {
         composeRule.onNodeWithText(context.getString(R.string.action_undo)).assertIsDisplayed()
         composeRule.runOnIdle { destinationStickers.value = stickers(3) }
         composeRule.onNodeWithContentDescription(
-            "${context.getString(R.string.sticker_editor_sticker)} 1",
+            context.getString(R.string.sticker_editor_sticker, 1),
         ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.action_undo)).performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) { undone && consumed }

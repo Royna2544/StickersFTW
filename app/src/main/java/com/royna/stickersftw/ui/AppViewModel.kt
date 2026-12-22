@@ -262,16 +262,6 @@ sealed class ImportPreviewUiState {
     data class Error(val message: String) : ImportPreviewUiState()
 }
 
-/** Official and official-ish Telegram clients, checked by exact package
- * name in this order. Everything else (community forks/mods) is discovered
- * dynamically -- see [AppViewModel.detectThirdPartyTelegramClient] -- rather
- * than hardcoded, since there are many and new ones appear regularly. */
-private val OFFICIAL_TELEGRAM_CANDIDATES = listOf(
-    TelegramClientInfo(TelegramClientKind.Official, "Telegram", "org.telegram.messenger"),
-    TelegramClientInfo(TelegramClientKind.Official, "Telegram", "org.telegram.messenger.web"),
-    TelegramClientInfo(TelegramClientKind.OfficialAlt, "Telegram X", "org.thunderdog.challegram"),
-)
-
 /** Telegram's own custom URI scheme for deep links (t.me links resolve
  * through it). Any app that registers to handle it is, by construction, a
  * Telegram-family client -- this is what lets third-party forks/mods be
@@ -285,6 +275,25 @@ class AppViewModel(
     private val settingsRepository = SettingsRepository(application)
     private val packRepository = StickerPackRepository(application)
     private val createSubmissionGate = CreateSubmissionGate()
+
+    // Prefer the official clients in this order before checking third-party apps.
+    private val officialTelegramCandidates = listOf(
+        TelegramClientInfo(
+            TelegramClientKind.Official,
+            application.getString(R.string.label_telegram),
+            "org.telegram.messenger",
+        ),
+        TelegramClientInfo(
+            TelegramClientKind.Official,
+            application.getString(R.string.label_telegram),
+            "org.telegram.messenger.web",
+        ),
+        TelegramClientInfo(
+            TelegramClientKind.OfficialAlt,
+            application.getString(R.string.label_telegram_x),
+            "org.thunderdog.challegram",
+        ),
+    )
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
         scope = viewModelScope,
@@ -493,7 +502,7 @@ class AppViewModel(
      * that app's own real package name and label. Only the first match is
      * reported, since a device could plausibly have more than one. */
     private fun detectTelegramClient(): TelegramClientInfo? =
-        OFFICIAL_TELEGRAM_CANDIDATES.firstOrNull { isAnyPackageInstalled(it.packageName) }
+        officialTelegramCandidates.firstOrNull { isAnyPackageInstalled(it.packageName) }
             ?: detectThirdPartyTelegramClient()
 
     private fun detectThirdPartyTelegramClient(): TelegramClientInfo? {
@@ -512,7 +521,7 @@ class AppViewModel(
             emptyList()
         }
 
-        val officialPackageNames = OFFICIAL_TELEGRAM_CANDIDATES.map { it.packageName }.toSet()
+        val officialPackageNames = officialTelegramCandidates.map { it.packageName }.toSet()
         val packageName = resolvedPackages.firstOrNull { it !in officialPackageNames } ?: return null
 
         val label = try {
@@ -816,7 +825,8 @@ class AppViewModel(
     ) {
         val allPacks = packs.value
         val matches = allPacks.filter { it.matchesImportedPart(shortName, partIndex) }
-        val animatedSuffix = getApplication<Application>().getString(R.string.pack_animated_suffix)
+        // Older versions saved an English suffix regardless of the current locale.
+        val animatedSuffix = getApplication<Application>().getString(R.string.legacy_pack_animated_suffix)
         val hasLegacySplitSibling = matches.any { base ->
             allPacks.any { sibling ->
                 sibling.id != base.id &&
@@ -898,9 +908,8 @@ class AppViewModel(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
-                _busyMessage.value = error.message
-                    ?: getApplication<Application>().getString(R.string.err_import_failed)
+            } catch (_: Exception) {
+                _busyMessage.value = getApplication<Application>().getString(R.string.err_create_pack_failed)
             } finally {
                 if (!handedToService) {
                     packId?.let { unstartedPackId ->

@@ -336,6 +336,24 @@ fun SectionHeader(
 }
 
 @Composable
+private fun updatedLabel(epochMillis: Long): String {
+    val days = ((System.currentTimeMillis() - epochMillis) / 86_400_000L).toInt()
+    return when {
+        days <= 0 -> stringResource(R.string.date_today)
+        days == 1 -> stringResource(R.string.date_yesterday)
+        days < 7 -> pluralStringResource(R.plurals.date_days_ago, days, days)
+        else -> pluralStringResource(R.plurals.date_weeks_ago, days / 7, days / 7)
+    }
+}
+
+@Composable
+internal fun StickerPack.stickerCountLabel(): String = pluralStringResource(
+    if (isAnimated) R.plurals.animated_stickers_count else R.plurals.stickers_count,
+    stickerCount,
+    stickerCount,
+)
+
+@Composable
 fun PackGridCard(
     pack: StickerPack,
     onClick: () -> Unit,
@@ -376,8 +394,11 @@ fun PackGridCard(
             ) {
                 Text(pack.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = "${pack.author} · " +
+                    text = stringResource(
+                        R.string.pack_author_and_count,
+                        pack.displayAuthor(stringResource(R.string.pack_publisher_you)),
                         pluralStringResource(R.plurals.stickers_count, pack.stickerCount, pack.stickerCount),
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -531,8 +552,7 @@ fun PackListCard(
                         // Splitting a mixed pack leaves two rows whose titles
                         // differ only by a suffix the list truncates away, so
                         // the kind has to be visible here.
-                        text = pluralStringResource(R.plurals.stickers_count, pack.stickerCount, pack.stickerCount) +
-                            if (pack.isAnimated) stringResource(R.string.pack_detail_animated_suffix) else "",
+                        text = pack.stickerCountLabel(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -558,7 +578,7 @@ fun PackListCard(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = pack.updatedLabel,
+                    text = updatedLabel(pack.updatedAtMillis),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -704,7 +724,11 @@ fun MixedPackChoiceDialog(
 ) {
     FullScreenChoiceDialog(
         title = stringResource(R.string.mixed_pack_title),
-        message = stringResource(R.string.mixed_pack_body, animatedCount, staticCount),
+        message = stringResource(
+            R.string.mixed_pack_body,
+            pluralStringResource(R.plurals.mixed_pack_animated_count, animatedCount, animatedCount),
+            pluralStringResource(R.plurals.mixed_pack_still_count, staticCount, staticCount),
+        ),
         // Not dismissible: a conversion is suspended waiting for the answer,
         // and there is no sensible default to pick on the user's behalf --
         // one choice costs an extra pack, the other costs the animation.
@@ -884,7 +908,7 @@ fun WhatsappBlockedDialog(
     val described = shown.map { it.describe() }
     val remaining = violations.size - shown.size
     val reasons = described.joinToString(separator = "\n\n") { "• $it" } +
-        if (remaining > 0) "\n\n" + stringResource(R.string.wa_bad_more, remaining) else ""
+        if (remaining > 0) "\n\n" + pluralStringResource(R.plurals.wa_bad_more, remaining, remaining) else ""
     FullScreenChoiceDialog(
         title = stringResource(R.string.whatsapp_blocked_title),
         message = stringResource(R.string.whatsapp_blocked_intro, packTitle) + "\n\n" + reasons,
@@ -906,8 +930,8 @@ private fun Long.asKilobytes(): Int = ((this + 512) / 1024).toInt()
 
 @Composable
 private fun PackViolation.describe(): String = when (this) {
-    is PackViolation.StickerCount -> stringResource(
-        R.string.wa_bad_sticker_count, count, SizeBudget.MIN_STICKERS, SizeBudget.MAX_STICKERS,
+    is PackViolation.StickerCount -> pluralStringResource(
+        R.plurals.wa_bad_sticker_count, count, count, SizeBudget.MIN_STICKERS, SizeBudget.MAX_STICKERS,
     )
     is PackViolation.StickerTooLarge -> stringResource(
         R.string.wa_bad_sticker_size, sticker, bytes.asKilobytes(), limitBytes / 1024,
@@ -926,8 +950,8 @@ private fun PackViolation.describe(): String = when (this) {
     is PackViolation.AnimationTooLong -> stringResource(
         R.string.wa_bad_animation_length, sticker, totalMs, SizeBudget.MAX_TOTAL_DURATION_MS.toInt(),
     )
-    is PackViolation.EmojiCount -> stringResource(
-        R.string.wa_bad_emoji_count, sticker, count, SizeBudget.MAX_EMOJIS,
+    is PackViolation.EmojiCount -> pluralStringResource(
+        R.plurals.wa_bad_emoji_count, count, sticker, count, SizeBudget.MAX_EMOJIS,
     )
     is PackViolation.UnreadableSticker -> stringResource(R.string.wa_bad_unreadable, sticker)
     PackViolation.TrayMissing -> stringResource(R.string.wa_bad_tray_missing)
@@ -939,8 +963,8 @@ private fun PackViolation.describe(): String = when (this) {
         WhatsappPackValidator.MIN_TRAY_PX, WhatsappPackValidator.MAX_TRAY_PX,
     )
     is PackViolation.FieldBlank -> stringResource(R.string.wa_bad_field_blank, field.label())
-    is PackViolation.FieldTooLong -> stringResource(
-        R.string.wa_bad_field_long, field.label(), length, limit,
+    is PackViolation.FieldTooLong -> pluralStringResource(
+        R.plurals.wa_bad_field_long, length, field.label(), length, limit,
     )
     is PackViolation.IdentifierInvalid -> stringResource(R.string.wa_bad_identifier)
 }

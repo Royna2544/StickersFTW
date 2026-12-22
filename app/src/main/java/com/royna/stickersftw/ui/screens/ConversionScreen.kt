@@ -50,9 +50,10 @@ import kotlinx.coroutines.delay
 
 /** m:ss -- these run into minutes for a video pack, and an hours component
  * would be claiming a range the size caps make impossible. */
+@Composable
 private fun formatElapsed(elapsedMs: Long): String {
     val seconds = (elapsedMs / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(seconds / 60, seconds % 60)
+    return stringResource(R.string.conversion_elapsed_time, seconds / 60, seconds % 60)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -150,7 +151,7 @@ fun ConversionScreen(
                 text = when {
                     hasError -> state.errorMessage.orEmpty()
                     state.isComplete -> stringResource(R.string.conversion_ready_body)
-                    else -> state.stage
+                    else -> state.stage.ifBlank { stringResource(R.string.stage_waiting) }
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -166,7 +167,7 @@ fun ConversionScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "${(state.progress * 100).toInt()}%",
+                    text = stringResource(R.string.sticker_editor_progress, (state.progress * 100).toInt()),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -219,7 +220,10 @@ fun ConversionScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         InfoRow(stringResource(R.string.conversion_pack_label), pack.title)
-                        InfoRow(stringResource(R.string.conversion_stickers_label), pack.stickerCount.toString())
+                        InfoRow(
+                            stringResource(R.string.conversion_stickers_label),
+                            stringResource(R.string.conversion_stickers_value, pack.stickerCount),
+                        )
                         InfoRow(stringResource(R.string.conversion_processing_label), stringResource(R.string.conversion_processing_value))
                         if (state.startedAtMillis > 0L) {
                             InfoRow(stringResource(R.string.conversion_elapsed_label), formatElapsed(elapsedMs))

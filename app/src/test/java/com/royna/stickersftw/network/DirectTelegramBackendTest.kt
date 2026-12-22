@@ -141,6 +141,18 @@ class DirectTelegramBackendTest {
     }
 
     @Test
+    fun `missing bot username produces localizable errors before upload`() = runTest {
+        val api = FakeTelegramBotApi(username = null)
+        val backend = DirectTelegramBackend("tok", api, FakeTelegramFileApi())
+
+        assertEquals(ApiResult.Failure(ApiError.MissingBotUsername), backend.getBotInfo())
+        val result = backend.pushSticker("mypack", "123", "My Pack", "static", emptyList(), tempStickerFile())
+        assertEquals(ApiResult.Failure(ApiError.UnresolvedBotUsername), result)
+        assertFalse(api.createCalled)
+        assertFalse(api.addCalled)
+    }
+
+    @Test
     fun `pushSticker creates a new set with the _by_bot suffix when title is present`() = runTest {
         val api = FakeTelegramBotApi(username = "mybot")
         val backend = DirectTelegramBackend("tok", api, FakeTelegramFileApi())
@@ -203,6 +215,6 @@ class DirectTelegramBackendTest {
 
         val result = backend.verifyUserStartedChat("123")
 
-        assertTrue(result is ApiResult.Failure)
+        assertEquals(ApiResult.Failure(ApiError.ServerError("Internal error")), result)
     }
 }

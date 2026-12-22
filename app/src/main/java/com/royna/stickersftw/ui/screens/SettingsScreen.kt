@@ -268,10 +268,10 @@ fun SettingsScreen(
                     },
                     botLabel,
                 )
+                val labelStart = pushBody.indexOf(botLabel)
                 val pushText = if (
-                    settings.backendMode == BackendMode.ServerUrl && botUsername != null
+                    settings.backendMode == BackendMode.ServerUrl && botUsername != null && labelStart >= 0
                 ) {
-                    val labelStart = pushBody.indexOf(botLabel)
                     buildAnnotatedString {
                         append(pushBody.substring(0, labelStart))
                         withLink(

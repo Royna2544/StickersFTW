@@ -76,12 +76,13 @@ fun MyPacksScreen(
     val availableFilters = PackFilter.entries.filter { filter ->
         filter in activeFilters || packs.any(filter.matches)
     }
+    val you = stringResource(R.string.pack_publisher_you)
     val filteredPacks = packs.filter { pack ->
         pack.matchesFilters(activeFilters) &&
             (
                 query.isBlank() ||
                     pack.title.contains(query, ignoreCase = true) ||
-                    pack.author.contains(query, ignoreCase = true)
+                    pack.displayAuthor(you).contains(query, ignoreCase = true)
                 )
     }
 

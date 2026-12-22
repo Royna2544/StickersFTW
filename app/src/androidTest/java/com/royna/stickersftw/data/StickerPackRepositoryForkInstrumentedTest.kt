@@ -3,6 +3,7 @@ package com.royna.stickersftw.data
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.royna.stickersftw.R
 import com.royna.stickersftw.data.local.AppDatabase
 import com.royna.stickersftw.data.local.PackEntity
 import com.royna.stickersftw.data.local.StickerEntity
@@ -146,7 +147,7 @@ class StickerPackRepositoryForkInstrumentedTest {
         val fork = database.packDao().getPack(result.newPackId)!!
         assertEquals(PackOrigin.Created.name, fork.origin)
         assertEquals("Upstream (Remix)", fork.title)
-        assertEquals("You", fork.publisher)
+        assertEquals(context.getString(R.string.pack_publisher_you), fork.publisher)
         assertEquals(PackStatus.Ready.name, fork.status)
         assertEquals(3, fork.stickerCount)
         assertTrue(fork.isAnimatedPack)

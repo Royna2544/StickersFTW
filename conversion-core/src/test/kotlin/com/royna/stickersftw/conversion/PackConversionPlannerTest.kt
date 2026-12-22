@@ -34,8 +34,10 @@ class PackConversionPlannerTest {
 
     @Test
     fun `applyCountRules rejects packs below the minimum`() {
-        val result = PackConversionPlanner.applyCountRules(listOf(1, 2))
-        assertTrue(result is PlannerResult.Rejected)
+        for (count in 0 until SizeBudget.MIN_STICKERS) {
+            val result = PackConversionPlanner.applyCountRules(List(count) { it })
+            assertEquals(PlannerResult.Rejected<Int>(count, SizeBudget.MIN_STICKERS), result)
+        }
     }
 
     @Test

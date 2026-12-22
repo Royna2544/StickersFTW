@@ -178,7 +178,6 @@ fun StickerGridScreen(
     val failureMessage = stringResource(R.string.sticker_editor_save_failed)
     val moveEarlierLabel = stringResource(R.string.sticker_editor_move_earlier)
     val moveLaterLabel = stringResource(R.string.sticker_editor_move_later)
-    val stickerDescription = stringResource(R.string.sticker_editor_sticker)
 
     LaunchedEffect(pendingUndo) {
         val pending = pendingUndo ?: return@LaunchedEffect
@@ -348,6 +347,7 @@ fun StickerGridScreen(
                         key = StickerGridItem::rowId,
                     ) { item ->
                         val itemIndex = ordered.indexOfFirst { it.rowId == item.rowId }
+                        val stickerDescription = stringResource(R.string.sticker_editor_sticker, itemIndex + 1)
                         val isDragging = draggingRowId == item.rowId
                         val itemInfo = gridState.layoutInfo.visibleItemsInfo
                             .firstOrNull { it.key == item.rowId }
@@ -404,7 +404,7 @@ fun StickerGridScreen(
                                     }
                                 }
                                 .semantics(mergeDescendants = true) {
-                                    contentDescription = "$stickerDescription ${itemIndex + 1}"
+                                    contentDescription = stickerDescription
                                     customActions = accessibilityActions
                                 }
                                 .pointerInput(item.rowId, interactionsEnabled) {

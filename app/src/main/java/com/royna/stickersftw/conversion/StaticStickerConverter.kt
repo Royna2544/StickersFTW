@@ -1,8 +1,10 @@
 package com.royna.stickersftw.conversion
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
+import com.royna.stickersftw.R
 import com.royna.stickersftw.model.MediaCrop
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -11,14 +13,15 @@ import java.io.File
  * 512x512 square; Telegram wants the longer side exactly 512 with aspect
  * preserved. Both step down WEBP quality until the size budget is met. */
 object StaticStickerConverter {
-    fun convert(input: File, output: File, targetPx: Int, maxBytes: Int): ConversionOutcome {
+    fun convert(context: Context, input: File, output: File, targetPx: Int, maxBytes: Int): ConversionOutcome {
         val source = BitmapFactory.decodeFile(input.absolutePath)
-            ?: return ConversionOutcome.Failed("Could not decode image.")
+            ?: return ConversionOutcome.Failed(context.getString(R.string.err_decode_image))
         val square = BitmapPrep.fitSquareWithPadding(source, targetPx)
-        return compressWithBudget(square, output, maxBytes)
+        return compressWithBudget(context, square, output, maxBytes)
     }
 
     fun convertAspectPreserving(
+        context: Context,
         input: File,
         output: File,
         targetLongSidePx: Int,
@@ -26,12 +29,12 @@ object StaticStickerConverter {
         crop: MediaCrop? = null,
     ): ConversionOutcome {
         val source = BitmapFactory.decodeFile(input.absolutePath)
-            ?: return ConversionOutcome.Failed("Could not decode image.")
+            ?: return ConversionOutcome.Failed(context.getString(R.string.err_decode_image))
         val scaled = BitmapPrep.aspectScale(BitmapPrep.crop(source, crop), targetLongSidePx)
-        return compressWithBudget(scaled, output, maxBytes)
+        return compressWithBudget(context, scaled, output, maxBytes)
     }
 
-    fun compressWithBudget(bitmap: Bitmap, output: File, maxBytes: Int): ConversionOutcome {
+    fun compressWithBudget(context: Context, bitmap: Bitmap, output: File, maxBytes: Int): ConversionOutcome {
         output.parentFile?.mkdirs()
 
         var lastBytes: ByteArray? = null
@@ -44,11 +47,11 @@ object StaticStickerConverter {
             }
         }
 
-        val bytes = lastBytes ?: return ConversionOutcome.Failed("Could not encode image.")
+        val bytes = lastBytes ?: return ConversionOutcome.Failed(context.getString(R.string.err_encode_image))
         output.writeBytes(bytes)
         return ConversionOutcome.Success(
             bytes.size,
-            warning = "Sticker is ${bytes.size / 1024}KB, over the ${maxBytes / 1024}KB budget.",
+            warning = context.getString(R.string.warn_sticker_too_large, bytes.size / 1024, maxBytes / 1024),
         )
     }
 

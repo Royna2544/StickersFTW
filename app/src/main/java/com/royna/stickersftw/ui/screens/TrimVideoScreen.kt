@@ -50,7 +50,6 @@ import com.royna.stickersftw.R
 import com.royna.stickersftw.ui.VideoRange
 import com.royna.stickersftw.ui.adjustVideoRange
 import com.royna.stickersftw.ui.theme.appButtonColors
-import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** Chooses the exact source range used to build a video sticker. */
@@ -241,13 +240,14 @@ fun TrimVideoScreen(
     }
 }
 
+@Composable
 private fun formatTime(millis: Long): String {
     val totalTenths = millis.coerceAtLeast(0L) / 100L
     val minutes = totalTenths / 600L
     val seconds = (totalTenths % 600L) / 10f
     return if (minutes == 0L) {
-        String.format(Locale.getDefault(), "%.1fs", seconds)
+        stringResource(R.string.trim_time_seconds, seconds)
     } else {
-        String.format(Locale.getDefault(), "%d:%04.1f", minutes, seconds)
+        stringResource(R.string.trim_time_minutes_seconds, minutes, seconds)
     }
 }

@@ -3,6 +3,7 @@ package com.royna.stickersftw.conversion
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.royna.stickersftw.R
 import com.royna.stickersftw.model.ConversionBias
 import com.royna.stickersftw.model.MediaCrop
 import java.io.File
@@ -37,12 +38,13 @@ object StickerConversionPipeline {
             trimStartMs,
             trimDurationMs,
             crop,
-        ) ?: return StickerConvertResult.Failed("Could not decode any usable frames.")
+        ) ?: return StickerConvertResult.Failed(context.getString(R.string.err_decode_usable_frames))
         val frames = sequence.frames
 
         val isAnimated = frames.size > 1
         val outcome = if (isAnimated) {
             WebpAnimationEncoder.encode(
+                context,
                 frames,
                 SizeBudget.STICKER_PX,
                 output,
@@ -51,7 +53,12 @@ object StickerConversionPipeline {
                 bias = bias,
             )
         } else {
-            StaticStickerConverter.compressWithBudget(frames.first().bitmap, output, SizeBudget.STATIC_MAX_BYTES)
+            StaticStickerConverter.compressWithBudget(
+                context,
+                frames.first().bitmap,
+                output,
+                SizeBudget.STATIC_MAX_BYTES,
+            )
         }
 
         return outcome.toResult(output, isAnimated)
@@ -87,12 +94,13 @@ object StickerConversionPipeline {
             trimStartMs,
             trimDurationMs,
             crop,
-        ) ?: return StickerConvertResult.Failed("Could not decode any usable frames.")
+        ) ?: return StickerConvertResult.Failed(context.getString(R.string.err_decode_usable_frames))
         val frames = sequence.frames
 
         val outcome = if (forceAnimated) {
             if (frames.size > 1) {
                 WebpAnimationEncoder.encode(
+                    context,
                     frames,
                     SizeBudget.STICKER_PX,
                     output,
@@ -102,6 +110,7 @@ object StickerConversionPipeline {
                 )
             } else {
                 WebpAnimationEncoder.encodeRepeatedFrame(
+                    context,
                     frames.first(),
                     SizeBudget.STICKER_PX,
                     output,
@@ -110,13 +119,19 @@ object StickerConversionPipeline {
                 )
             }
         } else {
-            StaticStickerConverter.compressWithBudget(frames.first().bitmap, output, SizeBudget.STATIC_MAX_BYTES)
+            StaticStickerConverter.compressWithBudget(
+                context,
+                frames.first().bitmap,
+                output,
+                SizeBudget.STATIC_MAX_BYTES,
+            )
         }
 
         return outcome.toResult(output, forceAnimated)
     }
 
     suspend fun buildTrayIcon(
+        context: Context,
         input: File,
         stickerType: StickerMediaType,
         output: File,
@@ -132,8 +147,9 @@ object StickerConversionPipeline {
             trimStartMs,
             trimDurationMs,
             crop,
-        ) ?: return StickerConvertResult.Failed("Could not build a tray icon.")
+        ) ?: return StickerConvertResult.Failed(context.getString(R.string.err_build_tray_icon))
         val outcome = StaticStickerConverter.compressWithBudget(
+            context,
             BitmapPrep.fitSquareWithPadding(frame, SizeBudget.TRAY_PX),
             output,
             SizeBudget.TRAY_MAX_BYTES,
@@ -143,6 +159,7 @@ object StickerConversionPipeline {
 
     /** Converts one locally-picked media item for a Telegram push. */
     suspend fun convertForTelegram(
+        context: Context,
         input: File,
         output: File,
         isVideo: Boolean,
@@ -153,6 +170,7 @@ object StickerConversionPipeline {
         output.parentFile?.mkdirs()
         val outcome = if (isVideo) {
             TelegramVideoConverter.convert(
+                context,
                 input,
                 output,
                 SizeBudget.STICKER_PX,
@@ -163,6 +181,7 @@ object StickerConversionPipeline {
             )
         } else {
             StaticStickerConverter.convertAspectPreserving(
+                context,
                 input,
                 output,
                 SizeBudget.STICKER_PX,

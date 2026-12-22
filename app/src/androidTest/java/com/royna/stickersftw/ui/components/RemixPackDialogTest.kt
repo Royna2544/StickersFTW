@@ -26,13 +26,13 @@ class RemixPackDialogTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
-    fun defaultsToOriginalTitleWithRemixSuffix() {
+    fun defaultsToLocalizedRemixTitle() {
         showDialog()
 
         composeRule.onNode(hasSetTextAction()).assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.EditableText,
-                AnnotatedString("Original (Remix)"),
+                AnnotatedString(context.getString(R.string.remix_pack_default_name, "Original")),
             ),
         )
     }

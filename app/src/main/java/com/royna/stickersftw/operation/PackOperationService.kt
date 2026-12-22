@@ -85,7 +85,7 @@ class PackOperationService : Service() {
                 // The visible Conversion screen can dismiss the result as
                 // soon as the UI state changes, so always post it first.
                 notify(request, progress)
-                PackOperationController.publish(progress.toUiState(request.packId, startedAt, slowFormat))
+                PackOperationController.publish(progress.toUiState(this@PackOperationService, request.packId, startedAt, slowFormat))
             }
             try {
                 withContext(Dispatchers.Default) {
@@ -209,6 +209,7 @@ class PackOperationService : Service() {
  * here rather than in the ViewModel because the service is what produces it
  * now; the ViewModel only reads the result. */
 private fun PackOperationProgress.toUiState(
+    context: Context,
     packId: String,
     startedAtMillis: Long,
     slowFormat: Boolean,
@@ -223,7 +224,7 @@ private fun PackOperationProgress.toUiState(
     )
     is PackOperationProgress.Complete -> ConversionUiState(
         packId = packId,
-        stage = "Ready",
+        stage = context.getString(R.string.pack_status_ready),
         progress = 1f,
         isRunning = false,
         isComplete = true,
@@ -233,7 +234,7 @@ private fun PackOperationProgress.toUiState(
     )
     is PackOperationProgress.Failed -> ConversionUiState(
         packId = packId,
-        stage = "Failed",
+        stage = context.getString(R.string.pack_status_failed),
         isRunning = false,
         errorMessage = message,
         startedAtMillis = startedAtMillis,

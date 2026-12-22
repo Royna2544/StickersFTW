@@ -53,7 +53,7 @@ class PartialImportInstrumentedTest {
     fun twoOfThreeDownloadsFailWithActualCount() = runBlocking {
         val result = repository.importAndConvert(id, backend, "ShortPack").last()
         val pack = checkNotNull(packs.getPack(id))
-        val message = context.getString(R.string.err_import_too_few_converted, 2, 3, 3)
+        val message = context.resources.getQuantityString(R.plurals.err_import_too_few_converted, 3, 2, 3, 3)
         assertEquals(PackOperationProgress.Failed(message), result)
         assertEquals(PackStatus.Failed.name, pack.status)
         assertEquals(2, pack.stickerCount)

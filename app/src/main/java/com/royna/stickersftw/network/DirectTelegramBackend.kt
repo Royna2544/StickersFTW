@@ -86,7 +86,7 @@ class DirectTelegramBackend(
             is ApiResult.Failure -> result
             is ApiResult.Success -> {
                 val username = result.value.username
-                    ?: return ApiResult.Failure(ApiError.Unknown(0, "This bot has no username."))
+                    ?: return ApiResult.Failure(ApiError.MissingBotUsername)
                 cachedUsername = username
                 ApiResult.Success(BotInfoDto(username))
             }
@@ -114,7 +114,7 @@ class DirectTelegramBackend(
         file: File,
     ): ApiResult<StickerSetDto> {
         val username = resolveUsername()
-            ?: return ApiResult.Failure(ApiError.Unknown(0, "Could not resolve the bot's username."))
+            ?: return ApiResult.Failure(ApiError.UnresolvedBotUsername)
         val fullName = "${shortName}_by_$username"
         val mediaType = if (format == "video") "video/webm".toMediaType() else "image/webp".toMediaType()
         val stickerPart = MultipartBody.Part.createFormData("stk", file.name, file.asRequestBody(mediaType))

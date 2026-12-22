@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -131,7 +132,9 @@ fun PackUpdateDiffScreen(
 @Composable
 private fun DiffBody(diff: PackUpdateDiff) {
     Text(
-        text = stringResource(R.string.update_diff_count, diff.countBefore, diff.countAfter),
+        text = pluralStringResource(
+            R.plurals.update_diff_count, diff.countBefore, diff.countBefore, diff.countAfter,
+        ),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )

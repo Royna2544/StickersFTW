@@ -177,7 +177,7 @@ data class StickerPack(
      * target flow, so its result cannot acknowledge a later edit. */
     val imageDataVersion: Int = 1,
     val isPinned: Boolean = false,
-    val updatedLabel: String = "Today",
+    val updatedAtMillis: Long = System.currentTimeMillis(),
     val sourceUrl: String? = null,
     val status: PackStatus = PackStatus.Building,
     val errorMessage: String? = null,
@@ -209,7 +209,11 @@ data class StickerPack(
     /** Imported or otherwise upstream-linked packs are preserved by cloning
      * them to a local Created pack before the first editor mutation. */
     val requiresLocalRemix: Boolean = false,
-)
+) {
+    // The stored publisher is exported to WhatsApp. Display and search the
+    // local label in the current language, even for previously created packs.
+    fun displayAuthor(you: String): String = if (origin == PackOrigin.Created) you else author
+}
 
 /** One stable, editable entry in a pack's full sticker grid. File paths stay
  * presentation-only; mutations address [rowId] so a versioned output swap
@@ -230,7 +234,7 @@ data class StickerGridItem(
 data class ConversionUiState(
     val packId: String? = null,
     val progress: Float = 0f,
-    val stage: String = "Waiting",
+    val stage: String = "",
     val isRunning: Boolean = false,
     val isComplete: Boolean = false,
     val errorMessage: String? = null,

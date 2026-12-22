@@ -16,12 +16,10 @@ sealed class ApiResult<out T> {
 
 /** Converts a completed Retrofit [Response] into an [ApiResult], reusing
  * [toApiErrorOrNull] for the failure mapping. A 2xx response with a null
- * body (shouldn't normally happen for the routes this app calls) is
- * treated as [ApiError.Unknown] rather than silently succeeding with a
- * missing value. */
+ * body is reported as [ApiError.EmptyResponse]. */
 fun <T> Response<T>.toApiResult(): ApiResult<T> {
     toApiErrorOrNull()?.let { return ApiResult.Failure(it) }
-    val value = body() ?: return ApiResult.Failure(ApiError.Unknown(code(), "Empty response body."))
+    val value = body() ?: return ApiResult.Failure(ApiError.EmptyResponse)
     return ApiResult.Success(value)
 }
 

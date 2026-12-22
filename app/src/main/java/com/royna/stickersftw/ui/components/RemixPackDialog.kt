@@ -34,9 +34,9 @@ fun RemixPackDialog(
     onConfirm: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
-    var remixTitle by rememberSaveable(packTitle) {
-        mutableStateOf("$packTitle (Remix)")
-    }
+    // Only keep the user's edits across a language change.
+    var editedTitle by rememberSaveable(packTitle) { mutableStateOf<String?>(null) }
+    val remixTitle = editedTitle ?: stringResource(R.string.remix_pack_default_name, packTitle)
     val normalizedTitle = remixTitle.trim()
     val isValid = normalizedTitle.isNotEmpty()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -59,7 +59,7 @@ fun RemixPackDialog(
                 }
                 OutlinedTextField(
                     value = remixTitle,
-                    onValueChange = { remixTitle = it },
+                    onValueChange = { editedTitle = it },
                     enabled = !isCreating,
                     label = { Text(stringResource(R.string.remix_pack_name_label)) },
                     supportingText = if (!isValid) {

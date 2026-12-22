@@ -1,17 +1,35 @@
 package com.royna.stickersftw.network
 
+import android.content.Context
 import com.google.gson.Gson
+import com.royna.stickersftw.R
 import com.royna.stickersftw.network.dto.ErrorBodyDto
 import retrofit2.Response
 
-sealed class ApiError(val userMessage: String) {
-    data class BadRequest(val detail: String?) : ApiError(detail ?: "Invalid request.")
-    data class NotFound(val detail: String?) : ApiError(detail ?: "Not found.")
-    data class RateLimited(val detail: String?) : ApiError(detail ?: "Rate limited -- try again shortly.")
-    data class ServerError(val detail: String?) : ApiError(detail ?: "Server error.")
-    data class Unknown(val code: Int, val detail: String?) :
-        ApiError(detail ?: "Unexpected error ($code).")
-    data class Network(val cause: Throwable) : ApiError(cause.message ?: "Network error.")
+sealed class ApiError(private val description: String? = null) {
+    data class BadRequest(val detail: String?) : ApiError(detail)
+    data class NotFound(val detail: String?) : ApiError(detail)
+    data class RateLimited(val detail: String?) : ApiError(detail)
+    data class ServerError(val detail: String?) : ApiError(detail)
+    data class Unknown(val code: Int, val detail: String?) : ApiError(detail)
+    data class Network(val cause: Throwable) : ApiError()
+    data object EmptyResponse : ApiError()
+    data object MissingBotUsername : ApiError()
+    data object UnresolvedBotUsername : ApiError()
+
+    /** Preserve specific server diagnostics. Resolve app-provided fallbacks
+     * in the current locale only when the caller needs to display them. */
+    fun userMessage(context: Context): String = description?.takeIf { it.isNotBlank() } ?: when (this) {
+        is BadRequest -> context.getString(R.string.err_api_bad_request)
+        is NotFound -> context.getString(R.string.err_api_not_found)
+        is RateLimited -> context.getString(R.string.err_api_rate_limited)
+        is ServerError -> context.getString(R.string.err_api_server)
+        is Unknown -> context.getString(R.string.err_api_unknown, code.toString())
+        is Network -> context.getString(R.string.err_api_network)
+        EmptyResponse -> context.getString(R.string.err_empty_response)
+        MissingBotUsername -> context.getString(R.string.err_api_bot_username_missing)
+        UnresolvedBotUsername -> context.getString(R.string.err_api_bot_username_unresolved)
+    }
 }
 
 private val errorBodyGson = Gson()

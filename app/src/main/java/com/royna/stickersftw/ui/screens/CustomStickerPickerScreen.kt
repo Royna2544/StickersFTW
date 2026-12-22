@@ -89,7 +89,7 @@ fun CustomStickerPickerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${selectedIds.size}/${stickers.size}",
+                        text = stringResource(R.string.custom_picker_count, selectedIds.size, stickers.size),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Button(

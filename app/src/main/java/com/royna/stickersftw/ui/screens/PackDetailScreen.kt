@@ -61,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,6 +78,7 @@ import com.royna.stickersftw.ui.components.PackStatusChip
 import com.royna.stickersftw.ui.components.StickerThumbnail
 import com.royna.stickersftw.ui.components.TelegramPackBadge
 import com.royna.stickersftw.ui.components.WhatsappFreshnessBadge
+import com.royna.stickersftw.ui.components.stickerCountLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -485,10 +485,11 @@ private fun PackHeroCard(pack: StickerPack) {
             // one piece of the card that identifies somewhere a person can
             // actually go. A created pack has no set to link to, so it stays
             // plain text rather than offering a tap that goes nowhere.
+            val author = pack.displayAuthor(stringResource(R.string.pack_publisher_you))
             val setName = pack.telegramSetName?.takeIf { it.isNotBlank() }
             if (setName == null) {
                 Text(
-                    pack.author,
+                    author,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
@@ -496,7 +497,7 @@ private fun PackHeroCard(pack: StickerPack) {
                 val url = telegramPackUrl(setName)
                 val copyLabel = stringResource(R.string.pack_detail_telegram_link_copy_action)
                 Text(
-                    pack.author,
+                    author,
                     // Coloured as a link because nothing else on a centred
                     // subtitle says it can be tapped, and an affordance
                     // nobody sees is the same as not having one.
@@ -542,8 +543,7 @@ private fun PackHeroCard(pack: StickerPack) {
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                text = pluralStringResource(R.plurals.stickers_count, pack.stickerCount, pack.stickerCount) +
-                    if (pack.isAnimated) stringResource(R.string.pack_detail_animated_suffix) else "",
+                text = pack.stickerCountLabel(),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
             )

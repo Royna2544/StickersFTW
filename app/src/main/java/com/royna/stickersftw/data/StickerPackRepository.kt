@@ -3,6 +3,7 @@ package com.royna.stickersftw.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.room.withTransaction
 import com.royna.stickersftw.BuildConfig
 import com.royna.stickersftw.R
@@ -18,6 +19,7 @@ import com.royna.stickersftw.conversion.StickerConversionPipeline
 import com.royna.stickersftw.conversion.StickerConvertResult
 import com.royna.stickersftw.conversion.StickerMediaType
 import com.royna.stickersftw.conversion.StickerTypeClassifier
+import com.royna.stickersftw.conversion.message
 import com.royna.stickersftw.data.local.AppDatabase
 import com.royna.stickersftw.data.local.PackDao
 import com.royna.stickersftw.data.local.PackEntity
@@ -229,7 +231,7 @@ class StickerPackRepository(private val appContext: Context) {
                             pushShortName = null,
                             sourceUrl = null,
                             title = forkTitle,
-                            publisher = "You",
+                            publisher = appContext.getString(R.string.pack_publisher_you),
                             stickerCount = stagedStickers.count { it.whatsappPath != null },
                             status = PackStatus.Ready.name,
                             errorMessage = null,
@@ -419,6 +421,7 @@ class StickerPackRepository(private val appContext: Context) {
                     ),
                 )
                 val trayResult = StickerConversionPipeline.buildTrayIcon(
+                    appContext,
                     newOriginal,
                     type,
                     newTray,
@@ -502,8 +505,8 @@ class StickerPackRepository(private val appContext: Context) {
             emit(PackOperationProgress.Complete(packId))
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
-            emit(PackOperationProgress.Failed(error.message ?: appContext.getString(R.string.err_unexpected)))
+        } catch (_: Exception) {
+            emit(PackOperationProgress.Failed(appContext.getString(R.string.sticker_editor_save_failed)))
         } finally {
             if (!committed) newFiles.forEach(File::delete)
         }
@@ -555,6 +558,7 @@ class StickerPackRepository(private val appContext: Context) {
             "tray-${UUID.randomUUID().toString().replace("-", "")}.webp",
         )
         val result = StickerConversionPipeline.buildTrayIcon(
+            appContext,
             source,
             type,
             output,
@@ -739,12 +743,12 @@ class StickerPackRepository(private val appContext: Context) {
             return PreviewResult.Error(describeNetworkError(e))
         }
         val dto = when (result) {
-            is ApiResult.Failure -> return PreviewResult.Error(result.error.userMessage)
+            is ApiResult.Failure -> return PreviewResult.Error(result.error.userMessage(appContext))
             is ApiResult.Success -> result.value
         }
 
         return when (val countResult = PackConversionPlanner.applyCountRules(dto.stickers)) {
-            is PlannerResult.Rejected -> PreviewResult.Error(countResult.reason)
+            is PlannerResult.Rejected -> PreviewResult.Error(countResult.message(appContext))
             is PlannerResult.Ok -> {
                 val partRanges = PackConversionPlanner.computePartRanges(dto.stickers.size)
                 PreviewResult.Loaded(
@@ -790,7 +794,7 @@ class StickerPackRepository(private val appContext: Context) {
 
         val countResult = PackConversionPlanner.applyCountRules(setDto.stickers)
         if (countResult is PlannerResult.Rejected) {
-            failImport(packId, countResult.reason)
+            failImport(packId, countResult.message(appContext))
             return@flow
         }
 
@@ -800,11 +804,11 @@ class StickerPackRepository(private val appContext: Context) {
             return@flow
         }
         val stickerDtos = setDto.stickers.slice(partRanges[partIndex])
-        val titleSuffix = if (partRanges.size > 1) " (Part ${partIndex + 1}/${partRanges.size})" else ""
+        val titleSuffix = partTitleSuffix(partIndex, partRanges.size)
 
         convertAndPersistImportedPack(packId, backendConfig, input, shortNameInput, setDto, stickerDtos, titleSuffix, partIndex, bias, onMixedPack)
-    }.catch { e ->
-        failImport(packId, e.message ?: appContext.getString(R.string.err_import_failed))
+    }.catch { error ->
+        failImport(packId, error.operationMessage(R.string.err_import_failed))
     }.flowOn(Dispatchers.IO)
 
     /** Re-fetches an already-imported pack's Telegram source and re-slices it
@@ -836,7 +840,7 @@ class StickerPackRepository(private val appContext: Context) {
 
         val countResult = PackConversionPlanner.applyCountRules(setDto.stickers)
         if (countResult is PlannerResult.Rejected) {
-            emit(PackOperationProgress.Failed(countResult.reason))
+            emit(PackOperationProgress.Failed(countResult.message(appContext)))
             return@flow
         }
 
@@ -850,7 +854,7 @@ class StickerPackRepository(private val appContext: Context) {
         // ordinary part number. Pair it with the exact animated title shape
         // the old splitter created; unlike fresh part boundaries, that stored
         // relationship remains stable when Telegram inserts/reorders items.
-        val legacyAnimatedTitle = pack.title + appContext.getString(R.string.pack_animated_suffix)
+        val legacyAnimatedTitle = pack.title + appContext.getString(R.string.legacy_pack_animated_suffix)
         val legacyAnimatedSibling = if (partIndex >= 0) {
             packDao.getImportedPacksForSet(setName).firstOrNull { sibling ->
                 sibling.id != packId &&
@@ -862,8 +866,8 @@ class StickerPackRepository(private val appContext: Context) {
         }
         val isLegacyStaticSplit = legacyAnimatedSibling != null
         val sourcePartSuffix = pack.sourcePartIndex
-            ?.takeIf { it in partRanges.indices && partRanges.size > 1 }
-            ?.let { " (Part ${it + 1}/${partRanges.size})" }
+            ?.takeIf { it in partRanges.indices }
+            ?.let { partTitleSuffix(it, partRanges.size) }
             .orEmpty()
         val historicalSelectionSuffix = SourceSignature.parse(pack.sourceSignature)
             ?.title
@@ -893,7 +897,7 @@ class StickerPackRepository(private val appContext: Context) {
                     return@flow
                 }
                 titleSuffix = if (partIndex == CUSTOM_PART_INDEX) {
-                    " (Custom)"
+                    appContext.getString(R.string.pack_custom_suffix)
                 } else if (partIndex == ANIMATED_SPLIT_PART_INDEX) {
                     if (pack.sourcePartIndex != null) {
                         sourcePartSuffix + appContext.getString(R.string.pack_animated_suffix)
@@ -912,11 +916,7 @@ class StickerPackRepository(private val appContext: Context) {
                     return@flow
                 }
                 stickerDtos = setDto.stickers.slice(partRanges[partIndex])
-                titleSuffix = if (partRanges.size > 1) {
-                    " (Part ${partIndex + 1}/${partRanges.size})"
-                } else {
-                    ""
-                }
+                titleSuffix = partTitleSuffix(partIndex, partRanges.size)
             }
         }
 
@@ -938,7 +938,7 @@ class StickerPackRepository(private val appContext: Context) {
             legacyAnimatedSiblingId = legacyAnimatedSibling?.id,
         )
     }.catch { e ->
-        val message = e.message ?: appContext.getString(R.string.err_update_failed)
+        val message = e.operationMessage(R.string.err_update_failed)
         emit(PackOperationProgress.Failed(message))
     }.flowOn(Dispatchers.IO)
 
@@ -1034,8 +1034,9 @@ class StickerPackRepository(private val appContext: Context) {
 
             if (converted.size < SizeBudget.MIN_STICKERS) {
                 throw ReconversionFailure(
-                    appContext.getString(
-                        R.string.err_reimport_too_few_converted,
+                    appContext.resources.getQuantityString(
+                        R.plurals.err_reimport_too_few_converted,
+                        converted.size,
                         converted.size,
                         SizeBudget.MIN_STICKERS,
                     ),
@@ -1096,6 +1097,7 @@ class StickerPackRepository(private val appContext: Context) {
             stagedFiles += stagedTray
             when (
                 val trayResult = StickerConversionPipeline.buildTrayIcon(
+                    appContext,
                     input = traySource.downloaded.original,
                     stickerType = traySource.downloaded.type,
                     output = stagedTray,
@@ -1308,6 +1310,7 @@ class StickerPackRepository(private val appContext: Context) {
             stagedFiles += stagedTray
             when (
                 val trayResult = StickerConversionPipeline.buildTrayIcon(
+                    appContext,
                     input = File(traySource.source.originalFilePath!!),
                     stickerType = traySource.source.mediaType(),
                     output = stagedTray,
@@ -1378,11 +1381,7 @@ class StickerPackRepository(private val appContext: Context) {
         }
     }.catch { error ->
         if (error is CancellationException) throw error
-        emit(
-            PackOperationProgress.Failed(
-                error.message ?: appContext.getString(R.string.err_reconversion_failed),
-            ),
-        )
+        emit(PackOperationProgress.Failed(error.operationMessage(R.string.err_reconversion_failed)))
     }.flowOn(Dispatchers.IO)
 
     /** Re-fetches every eligible imported pack's Telegram source and flags
@@ -1441,7 +1440,7 @@ class StickerPackRepository(private val appContext: Context) {
             return ForceRefreshResult.Failed(describeNetworkError(e))
         }
         val dto = when (result) {
-            is ApiResult.Failure -> return ForceRefreshResult.Failed(result.error.userMessage)
+            is ApiResult.Failure -> return ForceRefreshResult.Failed(result.error.userMessage(appContext))
             is ApiResult.Success -> result.value
         }
         val freshSignature = SourceSignature.compute(dto)
@@ -1509,17 +1508,22 @@ class StickerPackRepository(private val appContext: Context) {
 
         val stickerDtos = setDto.stickers.filter { it.id in selectedIds }
         if (stickerDtos.size < SizeBudget.MIN_STICKERS) {
-            failImport(packId, appContext.getString(R.string.err_select_at_least, SizeBudget.MIN_STICKERS))
+            val limit = SizeBudget.MIN_STICKERS
+            failImport(packId, appContext.resources.getQuantityString(R.plurals.err_select_at_least, limit, limit))
             return@flow
         }
         if (stickerDtos.size > SizeBudget.MAX_STICKERS) {
-            failImport(packId, appContext.getString(R.string.err_select_at_most, SizeBudget.MAX_STICKERS))
+            val limit = SizeBudget.MAX_STICKERS
+            failImport(packId, appContext.resources.getQuantityString(R.plurals.err_select_at_most, limit, limit))
             return@flow
         }
 
-        convertAndPersistImportedPack(packId, backendConfig, input, shortNameInput, setDto, stickerDtos, " (Custom)", CUSTOM_PART_INDEX, bias, onMixedPack)
-    }.catch { e ->
-        failImport(packId, e.message ?: appContext.getString(R.string.err_import_failed))
+        convertAndPersistImportedPack(
+            packId, backendConfig, input, shortNameInput, setDto, stickerDtos,
+            appContext.getString(R.string.pack_custom_suffix), CUSTOM_PART_INDEX, bias, onMixedPack,
+        )
+    }.catch { error ->
+        failImport(packId, error.operationMessage(R.string.err_import_failed))
     }.flowOn(Dispatchers.IO)
 
     /** Resolves each sticker's displayable thumbnail URL -- instant for the
@@ -1642,7 +1646,7 @@ class StickerPackRepository(private val appContext: Context) {
         }
         val setDto = when (result) {
             is ApiResult.Failure -> {
-                reportFailure(result.error.userMessage)
+                reportFailure(result.error.userMessage(appContext))
                 return null
             }
             is ApiResult.Success -> result.value
@@ -1854,8 +1858,9 @@ class StickerPackRepository(private val appContext: Context) {
             val message = if (convertedCount == 0) {
                 appContext.getString(R.string.err_no_stickers_converted)
             } else {
-                appContext.getString(
-                    R.string.err_import_too_few_converted,
+                appContext.resources.getQuantityString(
+                    R.plurals.err_import_too_few_converted,
+                    total,
                     convertedCount,
                     total,
                     SizeBudget.MIN_STICKERS,
@@ -1938,6 +1943,7 @@ class StickerPackRepository(private val appContext: Context) {
         val traySource = convertedForFixup.firstOrNull()
         val trayReady = traySource != null &&
             StickerConversionPipeline.buildTrayIcon(
+                appContext,
                 traySource.file,
                 traySource.type,
                 trayFile,
@@ -2133,8 +2139,8 @@ class StickerPackRepository(private val appContext: Context) {
 
         emit(PackOperationProgress.Progress(appContext.getString(R.string.pack_status_ready), 1f))
         emit(PackOperationProgress.Complete(packId, null))
-    }.catch { e ->
-        emit(PackOperationProgress.Failed(e.message ?: appContext.getString(R.string.err_import_failed)))
+    }.catch {
+        emit(PackOperationProgress.Failed(appContext.getString(R.string.err_import_failed)))
     }.flowOn(Dispatchers.IO)
 
     suspend fun createPack(
@@ -2157,7 +2163,7 @@ class StickerPackRepository(private val appContext: Context) {
                     pushShortName = shortName.ifBlank { null },
                     sourceUrl = null,
                     title = title,
-                    publisher = "You",
+                    publisher = appContext.getString(R.string.pack_publisher_you),
                     stickerCount = items.size,
                     isAnimatedPack = false,
                     status = PackStatus.Building.name,
@@ -2393,6 +2399,7 @@ class StickerPackRepository(private val appContext: Context) {
                         val format = if (sticker.isVideo) "video" else "static"
                         when (
                             val convertResult = StickerConversionPipeline.convertForTelegram(
+                                appContext,
                                 file,
                                 telegramOutput,
                                 isVideo = sticker.isVideo,
@@ -2451,8 +2458,9 @@ class StickerPackRepository(private val appContext: Context) {
                         }
                     }
                     if (telegramFailedCount > 0 && telegramPushedCount > 0) {
-                        telegramPushWarning = appContext.getString(
-                            R.string.warn_telegram_partial_push,
+                        telegramPushWarning = appContext.resources.getQuantityString(
+                            R.plurals.warn_telegram_partial_push,
+                            localFiles.size,
                             telegramPushedCount,
                             localFiles.size,
                             telegramPushWarning.orEmpty(),
@@ -2471,6 +2479,7 @@ class StickerPackRepository(private val appContext: Context) {
                 val trayFile = File(packDir, "tray.webp")
                 val trayReady = firstConvertedFile != null && firstConvertedType != null &&
                     StickerConversionPipeline.buildTrayIcon(
+                        appContext,
                         firstConvertedFile,
                         firstConvertedType,
                         trayFile,
@@ -2519,8 +2528,8 @@ class StickerPackRepository(private val appContext: Context) {
 
         emit(PackOperationProgress.Progress(appContext.getString(R.string.stage_done), 1f))
         emit(PackOperationProgress.Complete(packId))
-    }.catch { e ->
-        val message = e.message ?: appContext.getString(R.string.err_publish_failed)
+    }.catch {
+        val message = appContext.getString(R.string.err_publish_failed)
         finalizePackFailed(packId, message)
         emit(PackOperationProgress.Failed(message))
     }.flowOn(Dispatchers.IO)
@@ -2570,7 +2579,7 @@ class StickerPackRepository(private val appContext: Context) {
             return PackUpdateDiffResult.Error(describeNetworkError(e))
         }
         val dto = when (result) {
-            is ApiResult.Failure -> return PackUpdateDiffResult.Error(result.error.userMessage)
+            is ApiResult.Failure -> return PackUpdateDiffResult.Error(result.error.userMessage(appContext))
             is ApiResult.Success -> result.value
         }
 
@@ -2659,6 +2668,7 @@ class StickerPackRepository(private val appContext: Context) {
             val trayFile = File(newDir, "tray.webp")
             val trayReady = firstConverted != null &&
                 StickerConversionPipeline.buildTrayIcon(
+                    appContext,
                     firstConverted,
                     StickerMediaType.Static,
                     trayFile,
@@ -2782,7 +2792,7 @@ class StickerPackRepository(private val appContext: Context) {
                 val backend = TelegramBackendProvider.resolve(backendConfig)
                 val result = retryTransientErrors { backend.deleteStickerSet(fullName) }
                 if (result is ApiResult.Failure) {
-                    return DeleteTelegramResult.Failed(result.error.userMessage)
+                    return DeleteTelegramResult.Failed(result.error.userMessage(appContext))
                 }
             } catch (e: Exception) {
                 return DeleteTelegramResult.Failed(describeNetworkError(e))
@@ -2921,7 +2931,7 @@ class StickerPackRepository(private val appContext: Context) {
             isAnimated = pack.isAnimatedPack,
             imageDataVersion = pack.imageDataVersion,
             isPinned = pack.isPinned,
-            updatedLabel = formatUpdatedLabel(pack.updatedAtMillis),
+            updatedAtMillis = pack.updatedAtMillis,
             sourceUrl = pack.sourceUrl,
             status = status,
             errorMessage = pack.errorMessage,
@@ -2985,19 +2995,8 @@ class StickerPackRepository(private val appContext: Context) {
         )
     }
 
-    private fun formatUpdatedLabel(epochMillis: Long): String {
-        val days = (System.currentTimeMillis() - epochMillis) / (24 * 60 * 60 * 1000)
-        return when {
-            days <= 0 -> appContext.getString(R.string.date_today)
-            days == 1L -> appContext.getString(R.string.date_yesterday)
-            days < 7 -> appContext.resources.getQuantityString(R.plurals.date_days_ago, days.toInt(), days.toInt())
-            days < 14 -> appContext.resources.getQuantityString(R.plurals.date_weeks_ago, 1, 1)
-            else -> {
-                val weeks = (days / 7).toInt()
-                appContext.resources.getQuantityString(R.plurals.date_weeks_ago, weeks, weeks)
-            }
-        }
-    }
+    private fun partTitleSuffix(partIndex: Int, count: Int): String =
+        if (count > 1) appContext.getString(R.string.pack_part_suffix, partIndex + 1, count) else ""
 
     fun extractShortName(input: String): String =
         input.trim().substringBefore('?').substringBefore('#').trimEnd('/').substringAfterLast('/')
@@ -3059,7 +3058,12 @@ class StickerPackRepository(private val appContext: Context) {
         val isAnimated: Boolean,
     )
 
-    private class ReconversionFailure(message: String) : Exception(message)
+    private class ReconversionFailure(override val message: String) : Exception(message)
+
+    // An overwrite also uses the reconversion pipeline. Preserve its localized
+    // failures, but do not display exception messages from the filesystem or DB.
+    private fun Throwable.operationMessage(@StringRes fallback: Int): String =
+        if (this is ReconversionFailure) message else appContext.getString(fallback)
 
     private data class PackForkSource(
         val pack: PackEntity,
@@ -3248,7 +3252,7 @@ class StickerPackRepository(private val appContext: Context) {
 
     private fun describeNetworkError(e: Exception): String = when (e) {
         is java.io.IOException -> appContext.getString(R.string.err_could_not_reach_server)
-        else -> e.message ?: appContext.getString(R.string.err_unexpected)
+        else -> appContext.getString(R.string.err_unexpected)
     }
 
     private suspend fun downloadSticker(
@@ -3415,7 +3419,7 @@ class StickerPackRepository(private val appContext: Context) {
             backend.pushSticker(shortName, userId, title, format, emojis, file)
         }
         when (result) {
-            is ApiResult.Failure -> PushOneResult.Failed(result.error.userMessage)
+            is ApiResult.Failure -> PushOneResult.Failed(result.error.userMessage(appContext))
             is ApiResult.Success -> PushOneResult.Success(result.value.name)
         }
     } catch (e: Exception) {

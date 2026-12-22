@@ -3,7 +3,7 @@ package com.royna.stickersftw.conversion
 /** Pure Kotlin, with no Android framework dependency. */
 sealed class PlannerResult<T> {
     data class Ok<T>(val items: List<T>, val warning: String? = null) : PlannerResult<T>()
-    data class Rejected<T>(val reason: String) : PlannerResult<T>()
+    data class Rejected<T>(val count: Int, val minimum: Int) : PlannerResult<T>()
 }
 
 object PackConversionPlanner {
@@ -21,10 +21,7 @@ object PackConversionPlanner {
     /** Rejects packs below WhatsApp/Telegram's shared 3-sticker minimum. */
     fun <T> applyCountRules(items: List<T>): PlannerResult<T> {
         if (items.size < SizeBudget.MIN_STICKERS) {
-            return PlannerResult.Rejected(
-                "This pack has only ${items.size} sticker(s); at least " +
-                    "${SizeBudget.MIN_STICKERS} are required.",
-            )
+            return PlannerResult.Rejected(items.size, SizeBudget.MIN_STICKERS)
         }
         return PlannerResult.Ok(items)
     }

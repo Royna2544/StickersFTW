@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.royna.stickersftw.MainActivity
+import com.royna.stickersftw.R
 
 /** Progress belongs to the foreground service. Results use a separate tag
  * so dismissing one can never cancel a new operation on the same pack. */
@@ -18,14 +19,18 @@ object PackOperationNotifier {
     private const val CHANNEL_ID = "pack_operations"
     private const val RESULT_TAG = "pack_operation_result"
 
-    fun ensureChannel(context: Context) {
+    fun ensureChannel(context: Context, createIfMissing: Boolean = true) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val name = context.getString(R.string.notification_channel_pack_operations)
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing == null && !createIfMissing) return
+        if (existing?.name == name) return
+        // Re-registering the same ID updates its name after a language change.
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_ID,
-                "Pack operations",
+                name,
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
