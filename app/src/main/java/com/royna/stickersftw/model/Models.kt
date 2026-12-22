@@ -209,6 +209,8 @@ data class StickerPack(
     /** Imported or otherwise upstream-linked packs are preserved by cloning
      * them to a local Created pack before the first editor mutation. */
     val requiresLocalRemix: Boolean = false,
+    /** Original Telegram title before the localized part and type suffixes. */
+    val sourceTitle: String? = null,
 ) {
     // The stored publisher is exported to WhatsApp. Display and search the
     // local label in the current language, even for previously created packs.

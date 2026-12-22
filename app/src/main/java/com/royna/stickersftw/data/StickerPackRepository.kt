@@ -2979,6 +2979,8 @@ class StickerPackRepository(private val appContext: Context) {
             telegramSetName = if (pack.origin == PackOrigin.Imported.name) pack.telegramSetName else null,
             importPartIndex = pack.importPartIndex,
             sourcePartIndex = pack.sourcePartIndex,
+            sourceTitle = SourceSignature.displayTitle(pack.sourceSignature, pack.title)
+                ?.let(::sanitizeTitle),
             conversionBias = pack.conversionBias
                 ?.let { stored -> ConversionBias.entries.firstOrNull { it.name == stored } },
             convertedAppVersionCode = pack.convertedAppVersionCode,

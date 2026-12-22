@@ -8,12 +8,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Create
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -22,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,10 +55,47 @@ fun WhatsappFreshnessBadge(
     }
     TargetFreshnessBadge(
         label = label,
-        platformIcon = Icons.Rounded.Workspaces,
         statusIcon = statusIcon,
         color = color,
         modifier = modifier,
+    )
+}
+
+/** Show the source first, then the destinations whose status we track. */
+@Composable
+internal fun PackPlatformBadges(pack: StickerPack) {
+    if (pack.origin == PackOrigin.Created) {
+        NeutralBadge(stringResource(R.string.pack_created_here), Icons.Rounded.Create)
+    }
+    TelegramPackBadge(pack)
+    WhatsappFreshnessBadge(pack.whatsappFreshness)
+}
+
+@Composable
+internal fun TelegramSourceBadge(modifier: Modifier = Modifier) {
+    TargetFreshnessBadge(
+        label = stringResource(R.string.telegram_imported),
+        statusIcon = Icons.AutoMirrored.Rounded.Send,
+        color = MaterialTheme.colorScheme.secondary,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun WhatsappPartsBadge(parts: List<StickerPack>) {
+    val first = parts.first().whatsappFreshness
+    if (parts.all { it.whatsappFreshness == first }) {
+        WhatsappFreshnessBadge(first)
+        return
+    }
+    val current = parts.count { it.whatsappFreshness == WhatsappFreshnessState.Current }
+    val stale = parts.any { it.whatsappFreshness == WhatsappFreshnessState.NeedsRefresh }
+    val label = if (stale) R.string.pack_parts_whatsapp_current else R.string.pack_parts_whatsapp_added
+    TargetFreshnessBadge(
+        label = stringResource(label, current, parts.size),
+        statusIcon = if (stale) Icons.Rounded.Refresh else Icons.Rounded.Schedule,
+        color = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier,
     )
 }
 
@@ -71,13 +108,7 @@ fun TelegramPackBadge(
     // The row exists even before the first fetch, so wait for a completed import.
     if (pack.origin == PackOrigin.Imported) {
         if (pack.status == PackStatus.Ready) {
-            TargetFreshnessBadge(
-                label = stringResource(R.string.telegram_imported),
-                platformIcon = Icons.AutoMirrored.Rounded.Send,
-                statusIcon = Icons.Rounded.Download,
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = modifier,
-            )
+            TelegramSourceBadge(modifier)
         }
         return
     }
@@ -99,17 +130,20 @@ fun TelegramPackBadge(
     }
     TargetFreshnessBadge(
         label = label,
-        platformIcon = Icons.AutoMirrored.Rounded.Send,
         statusIcon = statusIcon,
         color = color,
         modifier = modifier,
     )
 }
 
+// Brand accents on their own are too bright for small text on light cards.
+@Composable
+internal fun badgeTextColor(accent: Color): Color =
+    lerp(accent, MaterialTheme.colorScheme.onSurface, 0.43f)
+
 @Composable
 private fun TargetFreshnessBadge(
     label: String,
-    platformIcon: ImageVector,
     statusIcon: ImageVector,
     color: Color,
     modifier: Modifier,
@@ -117,7 +151,7 @@ private fun TargetFreshnessBadge(
     Surface(
         modifier = modifier,
         color = color.copy(alpha = 0.12f),
-        contentColor = color,
+        contentColor = badgeTextColor(color),
         shape = RoundedCornerShape(100.dp),
     ) {
         Row(
@@ -125,9 +159,13 @@ private fun TargetFreshnessBadge(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Icon(platformIcon, contentDescription = null, modifier = Modifier.size(15.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-            Icon(statusIcon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Icon(statusIcon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(
+                label,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }

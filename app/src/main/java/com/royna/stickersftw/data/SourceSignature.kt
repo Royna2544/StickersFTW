@@ -12,6 +12,16 @@ object SourceSignature {
     fun compute(dto: StickerSetDto): String =
         (listOf(dto.title) + dto.stickers.map { "${identityOf(it)}:${it.emoji.orEmpty()}" }).joinToString("|")
 
+    /** The saved name starts with the Telegram title. Use that prefix to
+     * disambiguate a literal pipe in a title without parsing localized suffixes
+     * or allocating all the sticker entries on every list refresh. */
+    internal fun displayTitle(signature: String?, savedTitle: String): String? {
+        if (signature.isNullOrBlank()) return null
+        val prefix = signature.commonPrefixWith(savedTitle)
+        return if (signature.getOrNull(prefix.length) == '|') prefix.takeIf { it.isNotBlank() }
+        else signature.substringBefore('|', "").takeIf { it.isNotBlank() }
+    }
+
     /** Compatibility check for signatures written before direct Telegram
      * exposed `file_unique_id`. If the old download locators still match, the
      * caller can safely replace that legacy baseline with [compute]'s stable

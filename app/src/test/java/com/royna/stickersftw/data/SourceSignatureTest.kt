@@ -49,6 +49,15 @@ class SourceSignatureTest {
     )
 
     @Test
+    fun `display title uses original metadata across locales and preserves literal separators`() {
+        val title = "Ducks | Friends: (Part 1/2)"
+        val signature = SourceSignature.compute(setOf3(title))
+        assertEquals(title, SourceSignature.displayTitle(signature, "$title (Parte 2/3)"))
+        assertEquals(title, SourceSignature.displayTitle(signature, title))
+        assertEquals(null, SourceSignature.displayTitle(null, "Local title"))
+    }
+
+    @Test
     fun `identical sets produce identical signatures`() {
         assertEquals(SourceSignature.compute(setOf3()), SourceSignature.compute(setOf3()))
     }

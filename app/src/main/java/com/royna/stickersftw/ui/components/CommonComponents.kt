@@ -70,6 +70,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,7 +135,7 @@ fun PackStatusChip(
     Surface(
         modifier = modifier,
         color = color.copy(alpha = 0.12f),
-        contentColor = color,
+        contentColor = badgeTextColor(color),
         shape = RoundedCornerShape(100.dp),
     ) {
         Text(
@@ -479,6 +481,41 @@ private fun LabeledMiniFab(
 }
 
 @Composable
+internal fun PackListThumbnail(pack: StickerPack) {
+    Box(
+        modifier = Modifier
+            .size(60.dp)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f), CircleShape)
+            .clip(CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        StickerThumbnail(pack.trayIconPath, modifier = Modifier.size(48.dp))
+    }
+}
+
+@Composable
+internal fun PackListTitle(title: String, pinned: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (pinned) {
+            Spacer(Modifier.width(6.dp))
+            Icon(
+                Icons.Rounded.PushPin,
+                contentDescription = stringResource(R.string.cd_pinned),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+    }
+}
+
+@Composable
 fun PackListCard(
     pack: StickerPack,
     onClick: () -> Unit,
@@ -488,100 +525,63 @@ fun PackListCard(
     onDisableUpdates: () -> Unit = {},
     activeProgress: Float? = null,
     modifier: Modifier = Modifier,
+    partNumber: Int? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier.fillMaxWidth()) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(25.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                        CircleShape,
-                    )
-                    .clip(CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                StickerThumbnail(pack.trayIconPath, modifier = Modifier.size(56.dp))
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = pack.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f, fill = false),
-                        // Two lines because the part number lives at the end
-                        // of the title -- "(Part 2/4)" and the "(Animated)"
-                        // suffix a split adds are exactly what a single line
-                        // ellipsises away, leaving several rows that read
-                        // identically.
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (pack.isPinned) {
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            Icons.Rounded.PushPin,
-                            contentDescription = stringResource(R.string.cd_pinned),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
+            PackListThumbnail(pack)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                PackListTitle(
+                    title = if (partNumber == null) pack.title else stringResource(R.string.pack_part_number, partNumber),
+                    pinned = pack.isPinned,
+                )
                 Spacer(Modifier.height(5.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PackStatusChip(pack.status)
-                    Text(
-                        // Splitting a mixed pack leaves two rows whose titles
-                        // differ only by a suffix the list truncates away, so
-                        // the kind has to be visible here.
-                        text = pack.stickerCountLabel(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.height(7.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    WhatsappFreshnessBadge(pack.whatsappFreshness)
-                    TelegramPackBadge(pack)
-                }
-                if (activeProgress != null) {
-                    Spacer(Modifier.height(9.dp))
-                    LinearProgressIndicator(
-                        progress = { activeProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    Spacer(Modifier.height(9.dp))
-                    StickerPreviewImagesRow(pack.previewStickerPaths, max = 6)
-                }
-            }
-            Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = updatedLabel(pack.updatedAtMillis),
+                    text = if (partNumber == null) {
+                        pack.stickerCountLabel()
+                    } else {
+                        pluralStringResource(
+                            if (pack.isAnimated) R.plurals.mixed_pack_animated_count else R.plurals.static_stickers_count,
+                            pack.stickerCount,
+                            pack.stickerCount,
+                        )
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = updatedLabel(pack.updatedAtMillis),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (pack.updateAvailable) {
+                        val review = stringResource(R.string.action_review_update)
+                        Box(
+                            modifier = Modifier
+                                .size(12.dp)
+                                .background(UpdateAvailableYellow, CircleShape)
+                                .semantics { contentDescription = review }
+                                .clickable(onClick = onRequestUpdate),
+                        )
+                    }
+                }
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_pack_menu))
@@ -644,20 +644,32 @@ fun PackListCard(
                 }
             }
         }
-    }
-
-        if (pack.updateAvailable) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(14.dp)
-                    .background(UpdateAvailableYellow, CircleShape)
-                    .clickable(onClick = onRequestUpdate),
-            )
+        Column(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PackStatusChip(pack.status)
+                if (partNumber == null) {
+                    PackPlatformBadges(pack)
+                } else {
+                    // The sheet shows the common Telegram source once.
+                    WhatsappFreshnessBadge(pack.whatsappFreshness)
+                }
+            }
+            if (activeProgress != null) {
+                LinearProgressIndicator(
+                    progress = { activeProgress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (partNumber == null && pack.previewStickerPaths.isNotEmpty()) {
+                StickerPreviewImagesRow(pack.previewStickerPaths, max = 6)
+            }
         }
     }
-
 }
 
 /** The shell shared by the app's blocking, full-screen questions.

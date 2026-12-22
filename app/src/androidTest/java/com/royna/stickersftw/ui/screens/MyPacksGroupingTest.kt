@@ -1,0 +1,191 @@
+package com.royna.stickersftw.ui.screens
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.platform.app.InstrumentationRegistry
+import com.royna.stickersftw.R
+import com.royna.stickersftw.model.ConversionUiState
+import com.royna.stickersftw.model.PackOrigin
+import com.royna.stickersftw.model.PackStatus
+import com.royna.stickersftw.model.StickerPack
+import com.royna.stickersftw.model.WhatsappFreshnessState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+class MyPacksGroupingTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val sourceTitle = "Birds"
+    private val first = StickerPack(
+        id = "saved-first",
+        title = sourceTitle + context.getString(R.string.pack_part_suffix, 1, 2),
+        sourceTitle = sourceTitle,
+        author = "@BirdsPack",
+        origin = PackOrigin.Imported,
+        telegramSetName = "BirdsPack",
+        importPartIndex = 0,
+        sourcePartIndex = 0,
+        stickerCount = 30,
+        isAnimated = false,
+        isPinned = true,
+        status = PackStatus.Ready,
+    )
+    private val second = first.copy(
+        id = "saved-second",
+        title = sourceTitle + context.getString(R.string.pack_part_suffix, 2, 2),
+        telegramSetName = "birdspack",
+        importPartIndex = 1,
+        sourcePartIndex = 1,
+        stickerCount = 6,
+        isPinned = false,
+        updateAvailable = true,
+        whatsappFreshness = WhatsappFreshnessState.Current,
+    )
+    private val opened = mutableListOf<String>()
+    private val resumed = mutableListOf<String>()
+    private val pinChanges = mutableListOf<String>()
+    private val updates = mutableListOf<String>()
+
+    @Test
+    fun differentlyCasedSetNamesShareOneCardAndSelectionOpensTheSavedPart() {
+        showPacks(ConversionUiState(packId = first.id, isRunning = true, progress = 0.4f))
+        composeRule.onAllNodesWithText(sourceTitle).assertCountEquals(1)
+        composeRule.onAllNodesWithText(first.title).assertCountEquals(0)
+        composeRule.onAllNodesWithText(second.title).assertCountEquals(0)
+        openGroup()
+
+        scrollToPart(1)
+        scrollToPart(2)
+        composeRule.onNodeWithText(partLabel(2)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(second.id), opened)
+            assertTrue(resumed.isEmpty())
+        }
+    }
+
+    @Test
+    fun mixedDestinationsShowProgressOnTheGroupAndIndividualStatusesInTheSheet() {
+        showPacks()
+        composeRule.onNodeWithText(context.getString(R.string.telegram_imported)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.pack_parts_whatsapp_added, 1, 2))
+            .assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.freshness_whatsapp_current))
+            .assertCountEquals(0)
+        openGroup()
+
+        scrollToPart(1)
+        composeRule.onNodeWithText(context.getString(R.string.freshness_whatsapp_not_added))
+            .performScrollTo().assertIsDisplayed()
+        scrollToPart(2)
+        composeRule.onNodeWithText(context.getString(R.string.freshness_whatsapp_current))
+            .performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun choosingTheRunningPartResumesItsConversion() {
+        showPacks(ConversionUiState(packId = first.id, isRunning = true, progress = 0.4f))
+        openGroup()
+        scrollToPart(1)
+        composeRule.onNodeWithText(partLabel(1)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(first.id), resumed)
+            assertTrue(opened.isEmpty())
+        }
+    }
+
+    @Test
+    fun pinnedFilterLeavesASinglePartThatOpensDirectly() {
+        showPacks()
+        composeRule.onNodeWithText(context.getString(R.string.pack_filter_pinned)).performClick()
+        composeRule.onNodeWithText(first.title).performScrollTo().performClick()
+
+        composeRule.runOnIdle { assertEquals(listOf(first.id), opened) }
+    }
+
+    @Test
+    fun unpinFromTheFirstMenuTargetsOnlyThePinnedPart() {
+        showPacks()
+        openGroup()
+        openPartMenu(1)
+        composeRule.onNodeWithText(context.getString(R.string.action_unpin)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(first.id), pinChanges)
+            assertTrue(opened.isEmpty())
+        }
+    }
+
+    @Test
+    fun reviewUpdateFromTheSecondMenuTargetsOnlyTheUpdatedPart() {
+        showPacks()
+        openGroup()
+        openPartMenu(2)
+        composeRule.onNodeWithText(context.getString(R.string.action_review_update)).performClick()
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(second.id), updates)
+            assertTrue(opened.isEmpty())
+        }
+    }
+
+    private fun openGroup() {
+        composeRule.onNodeWithText(sourceTitle).performScrollTo().performClick()
+    }
+
+    private fun partLabel(number: Int) = context.getString(R.string.pack_part_number, number)
+
+    private fun openPartMenu(number: Int) {
+        scrollToPart(number)
+        composeRule.onNode(
+            hasContentDescription(context.getString(R.string.cd_pack_menu)) and
+                hasAnyAncestor(hasText(partLabel(number))),
+        ).performScrollTo().performClick()
+    }
+
+    private fun scrollToPart(number: Int) {
+        // Only the sheet's list contains part labels. Its second row can be offscreen.
+        val anyPart = hasText(partLabel(1)) or hasText(partLabel(2))
+        composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(anyPart))
+            .performScrollToNode(hasText(partLabel(number)))
+        composeRule.onNodeWithText(partLabel(number)).assertIsDisplayed()
+    }
+
+    private fun showPacks(active: ConversionUiState = ConversionUiState()) {
+        composeRule.setContent {
+            MaterialTheme {
+                MyPacksScreen(
+                    packs = listOf(second, first),
+                    onOpenPack = { opened += it },
+                    onTogglePinned = { pinChanges += it },
+                    onDeletePack = {},
+                    isRefreshing = false,
+                    onRefresh = {},
+                    onRequestUpdate = { updates += it },
+                    onDisableUpdates = {},
+                    contentPadding = PaddingValues(),
+                    activeConversion = active,
+                    onResumeConversion = { resumed += it },
+                )
+            }
+        }
+    }
+}

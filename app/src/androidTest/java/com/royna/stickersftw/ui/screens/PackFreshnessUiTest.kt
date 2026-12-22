@@ -111,6 +111,8 @@ class PackFreshnessUiTest {
             ),
         )
 
+        composeRule.onNodeWithText(context.getString(R.string.pack_created_here)).assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.telegram_imported)).assertCountEquals(0)
         composeRule.onNodeWithText(context.getString(R.string.freshness_whatsapp_needs_refresh))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.freshness_telegram_out_of_date))

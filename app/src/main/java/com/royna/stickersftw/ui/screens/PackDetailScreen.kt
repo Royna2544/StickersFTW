@@ -76,8 +76,7 @@ import com.royna.stickersftw.ui.components.DeleteTelegramPackConfirmDialog
 import com.royna.stickersftw.ui.components.NeutralBadge
 import com.royna.stickersftw.ui.components.PackStatusChip
 import com.royna.stickersftw.ui.components.StickerThumbnail
-import com.royna.stickersftw.ui.components.TelegramPackBadge
-import com.royna.stickersftw.ui.components.WhatsappFreshnessBadge
+import com.royna.stickersftw.ui.components.PackPlatformBadges
 import com.royna.stickersftw.ui.components.stickerCountLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -538,8 +537,7 @@ private fun PackHeroCard(pack: StickerPack) {
                         icon = Icons.Rounded.Tune,
                     )
                 }
-                WhatsappFreshnessBadge(pack.whatsappFreshness)
-                TelegramPackBadge(pack)
+                PackPlatformBadges(pack)
             }
             Spacer(Modifier.height(12.dp))
             Text(

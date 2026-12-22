@@ -4,13 +4,16 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -18,35 +21,54 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Update
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.royna.stickersftw.R
 import com.royna.stickersftw.model.ConversionUiState
 import com.royna.stickersftw.model.PackOrigin
+import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
+import com.royna.stickersftw.ui.components.NeutralBadge
 import com.royna.stickersftw.ui.components.PackListCard
+import com.royna.stickersftw.ui.components.PackListThumbnail
+import com.royna.stickersftw.ui.components.PackListTitle
 import com.royna.stickersftw.ui.components.PageHeader
+import com.royna.stickersftw.ui.components.TelegramSourceBadge
+import com.royna.stickersftw.ui.components.WhatsappPartsBadge
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,13 +99,77 @@ fun MyPacksScreen(
         filter in activeFilters || packs.any(filter.matches)
     }
     val you = stringResource(R.string.pack_publisher_you)
-    val filteredPacks = packs.filter { pack ->
-        pack.matchesFilters(activeFilters) &&
-            (
-                query.isBlank() ||
-                    pack.title.contains(query, ignoreCase = true) ||
-                    pack.displayAuthor(you).contains(query, ignoreCase = true)
-                )
+    val rows = remember(packs, activeFilters, query, you) {
+        val visible = packs.filter { pack ->
+            val matchesSearch = query.isBlank() ||
+                pack.title.contains(query, ignoreCase = true) ||
+                pack.displayAuthor(you).contains(query, ignoreCase = true)
+            matchesSearch && pack.matchesFilters(activeFilters)
+        }
+        myPacksRows(visible)
+    }
+    // Keep just the key so the sheet follows pin, delete, and progress changes.
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = selectedKey?.let { key -> rows.find { it.key == key } as? MyPacksRow.Group }
+    if (selectedKey != null && selected == null) {
+        LaunchedEffect(selectedKey) { selectedKey = null }
+    }
+
+    val packCard: @Composable (StickerPack, Int?) -> Unit = { pack, partNumber ->
+        val isActive = activeConversion.isRunning && activeConversion.packId == pack.id
+        PackListCard(
+            pack = pack,
+            partNumber = partNumber,
+            onClick = {
+                selectedKey = null
+                if (isActive) onResumeConversion(pack.id) else onOpenPack(pack.id)
+            },
+            onTogglePinned = { onTogglePinned(pack.id) },
+            onDelete = { onDeletePack(pack.id) },
+            onRequestUpdate = {
+                selectedKey = null
+                onRequestUpdate(pack.id)
+            },
+            onDisableUpdates = { onDisableUpdates(pack.id) },
+            activeProgress = if (isActive) activeConversion.progress else null,
+        )
+    }
+
+    if (selected != null) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedKey = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.pack_choose_part),
+                            style = MaterialTheme.typography.headlineMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(selected.title, style = MaterialTheme.typography.titleMedium)
+                            TelegramSourceBadge()
+                        }
+                    }
+                }
+                items(selected.parts, key = { it.id }) { part ->
+                    packCard(part, checkNotNull(part.numberedPartIndex) + 1)
+                }
+            }
+        }
     }
 
     Column(
@@ -193,20 +279,16 @@ fun MyPacksScreen(
                     contentPadding = PaddingValues(top = 14.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(filteredPacks, key = { it.id }) { pack ->
-                        val isActive = activeConversion.isRunning && activeConversion.packId == pack.id
-                        PackListCard(
-                            pack = pack,
-                            onClick = { if (isActive) onResumeConversion(pack.id) else onOpenPack(pack.id) },
-                            onTogglePinned = { onTogglePinned(pack.id) },
-                            onDelete = { onDeletePack(pack.id) },
-                            onRequestUpdate = { onRequestUpdate(pack.id) },
-                            onDisableUpdates = { onDisableUpdates(pack.id) },
-                            activeProgress = if (isActive) activeConversion.progress else null,
-                        )
+                    items(rows, key = { it.key }) { row ->
+                        when (row) {
+                            is MyPacksRow.Single -> packCard(row.pack, null)
+                            is MyPacksRow.Group -> PackGroupCard(row, activeConversion) {
+                                selectedKey = row.key
+                            }
+                        }
                     }
                 }
-                if (filteredPacks.isEmpty()) {
+                if (rows.isEmpty()) {
                     Text(
                         text = stringResource(
                             if (query.isBlank() && activeFilters.isEmpty()) {
@@ -220,6 +302,68 @@ fun MyPacksScreen(
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackGroupCard(
+    group: MyPacksRow.Group,
+    activeConversion: ConversionUiState,
+    onClick: () -> Unit,
+) {
+    val parts = group.parts
+    val active = activeConversion.isRunning && parts.any { it.id == activeConversion.packId }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(25.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PackListThumbnail(parts.firstOrNull { it.trayIconPath != null } ?: parts.first())
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    PackListTitle(group.title, pinned = parts.any { it.isPinned })
+                    Text(
+                        text = stringResource(
+                            R.string.pack_parts_summary,
+                            pluralStringResource(R.plurals.parts_count, parts.size, parts.size),
+                            pluralStringResource(R.plurals.stickers_count, group.stickerCount, group.stickerCount),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = stringResource(R.string.pack_choose_part),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                TelegramSourceBadge()
+                WhatsappPartsBadge(parts)
+                if (parts.any { it.updateAvailable }) {
+                    NeutralBadge(stringResource(R.string.pack_filter_update_available), Icons.Rounded.Update)
+                }
+                if (parts.any { it.status == PackStatus.Failed }) {
+                    NeutralBadge(stringResource(R.string.pack_part_failed), Icons.Rounded.WarningAmber)
+                }
+            }
+            if (active) {
+                LinearProgressIndicator(
+                    progress = { activeConversion.progress },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

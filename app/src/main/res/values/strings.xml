@@ -54,6 +54,15 @@
 
     <!-- My Packs screen -->
     <string name="my_packs_title">My Packs</string>
+    <string name="pack_choose_part">Choose a part</string>
+    <string name="pack_part_number">Part %1$d</string>
+    <!-- %1$s is the localized number of saved parts, %2$s the total sticker count. -->
+    <string name="pack_parts_summary">%1$s · %2$s</string>
+    <string name="pack_created_here">Created here</string>
+    <string name="pack_part_failed">Part failed</string>
+    <!-- WhatsApp is a brand. Counts refer to saved packs, including static and animated halves. -->
+    <string name="pack_parts_whatsapp_added">%1$d/%2$d on WhatsApp</string>
+    <string name="pack_parts_whatsapp_current">WhatsApp · %1$d/%2$d current</string>
     <string name="search_packs_placeholder">Search packs…</string>
     <string name="pack_placeholder_title">Importing…</string>
     <string name="pack_publisher_you">You</string>
@@ -254,12 +263,12 @@
     <string name="delete_telegram_pack_title">Delete from Telegram?</string>
     <string name="delete_telegram_pack_message">\"%1$s\" will be permanently deleted from Telegram, along with its local copy. This can\'t be undone.</string>
     <string name="freshness_whatsapp_not_added">WhatsApp · Not added</string>
-    <string name="freshness_whatsapp_current">WhatsApp · Current</string>
+    <string name="freshness_whatsapp_current">Imported to WhatsApp</string>
     <string name="freshness_whatsapp_needs_refresh">WhatsApp · Needs refresh</string>
-    <string name="telegram_imported">Telegram · Imported</string>
+    <string name="telegram_imported">From Telegram</string>
     <string name="freshness_telegram_not_pushed">Telegram · Not pushed</string>
     <string name="freshness_telegram_partial">Telegram · Partial</string>
-    <string name="freshness_telegram_current">Telegram · Current</string>
+    <string name="freshness_telegram_current">Published to Telegram</string>
     <string name="freshness_telegram_out_of_date">Telegram · Out of date</string>
     <string name="err_telegram_set_out_of_date">This Telegram set is out of date. Create a new set to publish these edits.</string>
 
@@ -524,6 +533,10 @@
 
     <!-- Author and localized sticker count on a pinned pack. -->
     <string name="pack_author_and_count">%1$s · %2$s</string>
+    <plurals name="static_stickers_count">
+        <item quantity="one">%1$d static sticker</item>
+        <item quantity="other">%1$d static stickers</item>
+    </plurals>
     <plurals name="animated_stickers_count">
         <item quantity="one">%1$d sticker · animated</item>
         <item quantity="other">%1$d stickers · animated</item>
