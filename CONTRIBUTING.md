@@ -1,10 +1,14 @@
 # Translating Stickers FTW
 
-Community translations use GitHub pull requests. You can translate in a text editor or Android Studio, and a second speaker can review the changes directly on GitHub.
+## Translate on Weblate
 
-## Start a language
+Open [Stickers FTW on Weblate](https://hosted.weblate.org/projects/stickersftw/), select **Android** and choose your language. If the language is missing, use **Start new translation**. Save your work for review. A suggestion or a saved draft still needs approval.
 
-Check [the resource folders](app/src/main/res) and open pull requests for work in your language. For an existing language, edit its `strings.xml` in place.
+A fluent human reviewer checks the wording, placeholders and plural forms before marking a string **Approved**. A machine-assisted draft needs the same review. If you want to review translations, contact the project maintainers through Weblate and mention the languages you can review.
+
+## Work offline
+
+Download the current translation from Weblate before editing an existing language. You can work in a text editor or Android Studio. Before uploading your changes to Weblate as suggestions, remove untouched template entries and check that you haven’t overwritten anyone else’s work.
 
 For a new language, run this command from the repository root with Python 3.8 or newer. Replace `es` with the Android locale qualifier, such as `pt-rBR` for Brazilian Portuguese or `b+zh+Hant` for Traditional Chinese.
 
@@ -24,10 +28,12 @@ The command creates `app/src/main/res/values-es/strings.xml` from the [English s
 
 ## Review and merge
 
-1. Open a pull request against `main` for one language. Name the locale and list the screens you checked. Include screenshots if text might be clipped.
-2. Have another fluent speaker review the actual wording, including any machine-assisted draft. Ask them to record approval on the final diff. Review later edits again.
-3. Check the Android CI results. The workflow runs lint, unit tests, and a debug build. To run the Android checks locally with the SDK and native tools installed, use the commands below.
-4. Test the build using the app language setting on Android 13 or newer, or change the device language on older versions. Check the pack list, import and edit flows, dialogs, and notifications. A maintainer merges after the language review and CI pass.
+1. Keep **Enable reviews** on for every language and set the [translation quality filter](https://docs.weblate.org/en/latest/admin/projects.html#translation-quality-filter) to **Only include approved translations**. A language override that disables reviews also bypasses the filter. Grant approval rights only to trusted human reviewers for their languages. Keep automatic approvals off.
+2. Review each changed string in context, including all plural forms. Recheck edits after approval. Leave unfinished entries out of the translation file so Android uses the English fallback.
+3. Review the Weblate pull request against `main`. Verify that it contains only the expected locale files and approved changes. Route translations submitted directly on GitHub through Weblate for review. Avoid editing translations in the pull request after review.
+4. Wait for Android CI and test the debug build. Use the app language setting on Android 13 or newer, or change the device language on older versions. Check My Packs, import and edit flows, dialogs and notifications. A maintainer merges the pull request after these checks.
+
+Run the Android checks locally with the SDK and native tools installed.
 
 ```sh
 git submodule update --init --recursive

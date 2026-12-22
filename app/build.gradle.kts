@@ -100,6 +100,12 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // Weblate exports approved strings only. Android falls back to English
+        // while other strings await review. Keep format and plural errors fatal.
+        warning += "MissingTranslation"
+    }
+
     androidResources {
         // Emits res/xml/locales_config.xml from whichever values-* folders
         // exist at build time and points the manifest at it, which is what
