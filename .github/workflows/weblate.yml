@@ -1,0 +1,28 @@
+name: Notify Weblate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/src/main/res/values/strings.xml'
+      - 'app/src/main/res/values-*/strings.xml'
+      - '.github/workflows/weblate.yml'
+
+permissions: {}
+
+jobs:
+  notify:
+    if: github.repository == 'Royna2544/StickersFTW'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ask Hosted Weblate to pull updated resources
+        shell: bash
+        run: |
+          # Only send the branch and public repository coordinates. Weblate
+          # pulls Git itself and submits translations through a fork.
+          jq '{ref, repository: (.repository | {name, url, clone_url, owner: {login: .owner.login}})}' "$GITHUB_EVENT_PATH" |
+            curl --fail-with-body --silent --show-error --max-time 30 \
+              --header 'X-GitHub-Event: push' --header 'Content-Type: application/json' \
+              --data-binary @- https://hosted.weblate.org/hooks/github/ |
+            jq -e '.status == "success" and any(.updated_components[]; endswith("/stickersftw/android/"))'
