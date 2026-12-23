@@ -51,4 +51,14 @@ data class StickerEntity(
     val cropTop: Float? = null,
     val cropRight: Float? = null,
     val cropBottom: Float? = null,
+    /** Encoded sound WhatsApp plays with this sticker. Null means silent,
+     * which is what every sticker starts as. Independent of the converted
+     * image: replacing the artwork keeps a sound that came from a file. */
+    val soundPath: String? = null,
+    /** Name of the [com.royna.stickersftw.model.StickerSoundSource] the sound
+     * was made from. A sound taken from the clip itself has to follow the clip
+     * when its range or media changes; one from a file must not. */
+    val soundSource: String? = null,
+    /** What the user picked, for showing it back to them. File sounds only. */
+    val soundLabel: String? = null,
 )

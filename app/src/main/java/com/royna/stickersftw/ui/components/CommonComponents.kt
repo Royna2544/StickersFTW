@@ -377,8 +377,9 @@ fun PackGridCard(
                     .fillMaxWidth()
                     .height(100.dp)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
-                    .padding(18.dp),
+                    .padding(start = 18.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 // No status chip here. A pinned pack is one the user chose to
                 // keep to hand, and it is Ready in all but the moments around
@@ -387,6 +388,7 @@ fun PackGridCard(
                 // list card and the detail screen still carry it, where a pack
                 // that is mid-conversion or failed is actually worth spotting.
                 StickerThumbnail(pack.trayIconPath, modifier = Modifier.size(56.dp))
+                if (pack.isCustomSelection) CustomSelectionTag()
             }
             Column(
                 modifier = Modifier
@@ -394,7 +396,7 @@ fun PackGridCard(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(pack.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(pack.displayTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     text = stringResource(
                         R.string.pack_author_and_count,
@@ -543,7 +545,7 @@ fun PackListCard(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 PackListTitle(
-                    title = if (partNumber == null) pack.title else stringResource(R.string.pack_part_number, partNumber),
+                    title = if (partNumber == null) pack.displayTitle else stringResource(R.string.pack_part_number, partNumber),
                     pinned = pack.isPinned,
                 )
                 Spacer(Modifier.height(5.dp))
@@ -966,6 +968,7 @@ private fun PackViolation.describe(): String = when (this) {
         R.plurals.wa_bad_emoji_count, count, sticker, count, SizeBudget.MAX_EMOJIS,
     )
     is PackViolation.UnreadableSticker -> stringResource(R.string.wa_bad_unreadable, sticker)
+    is PackViolation.SoundInvalid -> stringResource(R.string.wa_bad_sound, sticker)
     PackViolation.TrayMissing -> stringResource(R.string.wa_bad_tray_missing)
     is PackViolation.TrayTooLarge -> stringResource(
         R.string.wa_bad_tray_size, bytes.asKilobytes(), limitBytes / 1024,

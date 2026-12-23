@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
-@Database(entities = [PackEntity::class, StickerEntity::class], version = 8, exportSchema = false)
+@Database(entities = [PackEntity::class, StickerEntity::class], version = 9, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun packDao(): PackDao
     abstract fun stickerDao(): StickerDao
@@ -131,6 +131,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds optional sticker sounds. Everything that exists already is
+         * silent, so every column is null for it. */
+        internal val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE stickers ADD COLUMN soundPath TEXT")
+                connection.execSQL("ALTER TABLE stickers ADD COLUMN soundSource TEXT")
+                connection.execSQL("ALTER TABLE stickers ADD COLUMN soundLabel TEXT")
+                connection.execSQL("ALTER TABLE packs ADD COLUMN soundsWithheldFrom TEXT")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -145,6 +156,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_5_6,
                         MIGRATION_6_7,
                         MIGRATION_7_8,
+                        MIGRATION_8_9,
                     )
                     // Still the fallback for the one earlier bump that never
                     // got a migration written; 2 -> 3 now takes the path above

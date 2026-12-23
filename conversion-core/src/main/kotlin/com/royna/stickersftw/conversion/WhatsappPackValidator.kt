@@ -41,6 +41,11 @@ sealed interface PackViolation {
 
     data class UnreadableSticker(val sticker: String) : PackViolation
 
+    /** One bad sound costs the whole pack, the same as one bad sticker. The
+     * sound is optional, so unlike the rest of these the user can also fix it
+     * by taking the sound off. */
+    data class SoundInvalid(val sticker: String) : PackViolation
+
     /** No tray icon at all. A pack without one is refused outright. */
     data object TrayMissing : PackViolation
 
@@ -69,7 +74,17 @@ data class StickerToCheck(
     val label: String,
     val info: WebpInfo?,
     val emojiCount: Int,
+    val sound: SoundToCheck = SoundToCheck.None,
 )
+
+/** The sound WhatsApp will be offered with a sticker, if any. Kept apart from
+ * a bare nullable [SoundInfo] because "no sound" is fine and "a sound nobody
+ * can read" rejects the pack. */
+sealed interface SoundToCheck {
+    data object None : SoundToCheck
+    data object Unreadable : SoundToCheck
+    data class Readable(val info: SoundInfo) : SoundToCheck
+}
 
 data class PackToCheck(
     val identifier: String,
@@ -174,6 +189,10 @@ object WhatsappPackValidator {
             violations += PackViolation.StickerTooLarge(sticker.label, info.byteCount, limit)
         }
 
+        if (!soundIsAcceptable(sticker.sound)) {
+            violations += PackViolation.SoundInvalid(sticker.label)
+        }
+
         val animated = info.frameCount > 1
         if (animated != packIsAnimated) {
             violations += PackViolation.WrongStickerType(sticker.label, info.frameCount, packIsAnimated)
@@ -189,5 +208,14 @@ object WhatsappPackValidator {
         }
 
         return violations
+    }
+
+    private fun soundIsAcceptable(sound: SoundToCheck): Boolean = when (sound) {
+        SoundToCheck.None -> true
+        SoundToCheck.Unreadable -> false
+        is SoundToCheck.Readable ->
+            sound.info.byteCount <= SizeBudget.SOUND_MAX_BYTES &&
+                sound.info.durationMs in 1..SizeBudget.SOUND_MAX_DURATION_MS &&
+                sound.info.isContiguous
     }
 }

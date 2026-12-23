@@ -57,7 +57,10 @@ class StickerContentProvider : ContentProvider() {
         }
         STICKERS -> {
             val id = uri.lastPathSegment
-            stickersCursor(if (id != null) stickerDao.getStickersBlocking(id) else emptyList())
+            stickersCursor(
+                stickers = if (id != null) stickerDao.getStickersBlocking(id) else emptyList(),
+                withSounds = WhatsAppSoundSupport.isSupportedBy(context, callingPackage),
+            )
         }
         else -> throw IllegalArgumentException("Unknown URI: $uri")
     }
@@ -84,6 +87,8 @@ class StickerContentProvider : ContentProvider() {
                 }
                 ?.takeIf(File::exists)
                 ?: File(baseDir, "packs/$packId/${WhatsAppContract.TRAY_ICON_FILE_NAME}")
+        } else if (fileName.endsWith(SOUND_EXTENSION)) {
+            File(baseDir, "packs/$packId/$SOUND_DIRECTORY/${File(fileName).name}")
         } else {
             File(baseDir, "packs/$packId/converted/$fileName")
         }
@@ -93,7 +98,8 @@ class StickerContentProvider : ContentProvider() {
         return AssetFileDescriptor(pfd, 0, file.length())
     }
 
-    override fun getType(uri: Uri): String? = null
+    override fun getType(uri: Uri): String? =
+        if (uri.lastPathSegment?.endsWith(SOUND_EXTENSION) == true) "audio/ogg" else null
 
     override fun insert(uri: Uri, values: ContentValues?): Uri =
         throw UnsupportedOperationException("This provider is read-only.")
@@ -134,16 +140,31 @@ class StickerContentProvider : ContentProvider() {
         return cursor
     }
 
-    private fun stickersCursor(stickers: List<StickerEntity>): Cursor {
+    /** [withSounds] is decided per caller. WhatsApp's documentation says a
+     * version without sticker sounds ignores the column, but WhatsApp Business
+     * 2.26.48.77 refused any pack that filled it in, so a client that has not
+     * been confirmed to play them is never told there are any. */
+    private fun stickersCursor(stickers: List<StickerEntity>, withSounds: Boolean): Cursor {
         val cursor = MatrixCursor(WhatsAppContract.Stickers.ALL_COLUMNS)
         for (sticker in stickers) {
             val fileName = sticker.convertedWhatsappPath?.let { File(it).name } ?: continue
-            cursor.addRow(arrayOf<Any?>(fileName, sticker.emojis, null))
+            // A name with no file behind it costs the whole pack, where a
+            // missing sound only costs that one sticker its sound.
+            val soundName = sticker.soundPath
+                ?.takeIf { withSounds }
+                ?.let(::File)
+                ?.takeIf(File::isFile)
+                ?.name
+            cursor.addRow(arrayOf<Any?>(fileName, sticker.emojis, null, soundName))
         }
         return cursor
     }
 
     companion object {
+        /** Under the pack's own directory, next to `converted`. */
+        const val SOUND_DIRECTORY = "sounds"
+        const val SOUND_EXTENSION = ".opus"
+
         private const val METADATA = 1
         private const val METADATA_FOR_PACK = 2
         private const val STICKERS = 3

@@ -142,7 +142,7 @@ fun ConversionScreen(
                 text = when {
                     hasError -> stringResource(R.string.conversion_error_title)
                     state.isComplete -> stringResource(R.string.conversion_ready_title)
-                    else -> stringResource(R.string.conversion_working_on, pack?.title.orEmpty())
+                    else -> stringResource(R.string.conversion_working_on, pack?.displayTitle.orEmpty())
                 },
                 style = MaterialTheme.typography.headlineMedium,
             )
@@ -219,7 +219,7 @@ fun ConversionScreen(
                         modifier = Modifier.padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        InfoRow(stringResource(R.string.conversion_pack_label), pack.title)
+                        InfoRow(stringResource(R.string.conversion_pack_label), pack.displayTitle)
                         InfoRow(
                             stringResource(R.string.conversion_stickers_label),
                             stringResource(R.string.conversion_stickers_value, pack.stickerCount),
@@ -270,14 +270,14 @@ fun ConversionScreen(
                     // WhatsApp" would quietly ship half the stickers.
                     if (splitPack != null) {
                         Text(
-                            text = stringResource(R.string.conversion_split_body, splitPack.title),
+                            text = stringResource(R.string.conversion_split_body, splitPack.displayTitle),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            text = pack?.title.orEmpty(),
+                            text = pack?.displayTitle.orEmpty(),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -297,7 +297,7 @@ fun ConversionScreen(
                     if (splitPack != null) {
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            text = splitPack.title,
+                            text = splitPack.displayTitle,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

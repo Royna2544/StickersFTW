@@ -33,6 +33,20 @@ object SizeBudget {
      * spaced. Anything between those two rates would have to judder. */
     const val TARGET_FPS = 30
 
+    /** The longest side a picked video may have. Every sampled frame is
+     * converted to ARGB at the source size before it is scaled down, twice
+     * over at the peak, so a 4K clip costs about 66MB a frame -- enough to
+     * exhaust the heap on an ordinary phone -- for a 512px sticker. */
+    const val VIDEO_MAX_SIDE_PX = 1920
+
+    const val SOUND_MAX_BYTES = 256 * 1024
+    const val SOUND_MAX_DURATION_MS = 10_000L
+
+    /** What a sound is actually cut to. A reader that counts Opus's pre-skip
+     * as audio measures a ten second sound as 10.007s, and one sound over the
+     * limit costs the user the whole pack, so stay clear of the boundary. */
+    const val SOUND_TARGET_DURATION_MS = 9_900L
+
     const val MIN_STICKERS = 3
     const val MAX_STICKERS = 30
 

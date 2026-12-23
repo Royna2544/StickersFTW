@@ -67,6 +67,9 @@ data class InstalledAppsState(
     val telegramClient: TelegramClientInfo? = null,
     val whatsappInstalled: Boolean = false,
     val whatsappBusinessInstalled: Boolean = false,
+    /** The installed version is new enough to be given sticker sounds. */
+    val whatsappPlaysSounds: Boolean = false,
+    val whatsappBusinessPlaysSounds: Boolean = false,
 ) {
     val telegramInstalled: Boolean get() = telegramClient != null
 }
@@ -211,11 +214,37 @@ data class StickerPack(
     val requiresLocalRemix: Boolean = false,
     /** Original Telegram title before the localized part and type suffixes. */
     val sourceTitle: String? = null,
+    /** Imported from a hand-picked selection, including both halves when that
+     * selection was split by type. Shown as a tag. */
+    val isCustomSelection: Boolean = false,
+    /** [title] with the custom-selection suffix taken out, or null when it
+     * has none. */
+    val titleWithoutCustomSuffix: String? = null,
 ) {
+    /** For screens that show the tag or are already about this one pack.
+     * WhatsApp and plain-text prompts have no tag to show, so they keep
+     * [title]. */
+    val displayTitle: String get() = titleWithoutCustomSuffix ?: title
+
     // The stored publisher is exported to WhatsApp. Display and search the
     // local label in the current language, even for previously created packs.
     fun displayAuthor(you: String): String = if (origin == PackOrigin.Created) you else author
 }
+
+/** Where a sticker's sound was taken from. Stored by name. */
+enum class StickerSoundSource {
+    /** An audio file the user picked. Stays put when the artwork changes. */
+    File,
+    /** The sticker's own video, over the same range as its frames. */
+    Clip,
+}
+
+/** A sticker's encoded sound, or the absence of one as a null. */
+data class StickerSound(
+    val path: String,
+    val source: StickerSoundSource,
+    val label: String? = null,
+)
 
 /** One stable, editable entry in a pack's full sticker grid. File paths stay
  * presentation-only; mutations address [rowId] so a versioned output swap
@@ -229,6 +258,7 @@ data class StickerGridItem(
     val isTray: Boolean,
     /** TGS/Lottie sources cannot use the bitmap crop/range editor. */
     val canEditVisual: Boolean,
+    val sound: StickerSound? = null,
 )
 
 /** Shared progress shape for both the fetch-and-convert flow

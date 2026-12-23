@@ -47,6 +47,12 @@ interface PackDao {
     )
     suspend fun acknowledgeWhatsappInstall(id: String, expectedRevision: Int): Int
 
+    @Query("UPDATE packs SET soundsWithheldFrom = :packageName WHERE id = :id")
+    suspend fun setSoundsWithheldFrom(id: String, packageName: String?)
+
+    @Query("SELECT * FROM packs WHERE soundsWithheldFrom IS NOT NULL")
+    suspend fun getPacksWithWithheldSounds(): List<PackEntity>
+
     @Query(
         "UPDATE packs SET telegramSetName = :fullName, " +
             "telegramSyncedDataVersion = COALESCE(telegramSyncedDataVersion, :representedRevision), " +

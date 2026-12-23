@@ -10,6 +10,11 @@ object WhatsAppContract {
 
     fun authorityFor(context: Context): String = context.packageName + AUTHORITY_SUFFIX
 
+    const val CONSUMER_PACKAGE = "com.whatsapp"
+    const val BUSINESS_PACKAGE = "com.whatsapp.w4b"
+
+    fun packageFor(business: Boolean): String = if (business) BUSINESS_PACKAGE else CONSUMER_PACKAGE
+
     const val TRAY_ICON_FILE_NAME = "tray.webp"
 
     object Metadata {
@@ -49,6 +54,15 @@ object WhatsAppContract {
         const val STICKER_EMOJI = "sticker_emoji"
         const val STICKER_ACCESSIBILITY_TEXT = "sticker_accessibility_text"
 
-        val ALL_COLUMNS = arrayOf(STICKER_FILE_NAME, STICKER_EMOJI, STICKER_ACCESSIBILITY_TEXT)
+        /** Optional: null for a silent sticker. WhatsApp fetches the file it
+         * names through the same `stickers_asset` route as the image. */
+        const val STICKER_SOUND_FILE_NAME = "sticker_sound_file_name"
+
+        val ALL_COLUMNS = arrayOf(
+            STICKER_FILE_NAME,
+            STICKER_EMOJI,
+            STICKER_ACCESSIBILITY_TEXT,
+            STICKER_SOUND_FILE_NAME,
+        )
     }
 }

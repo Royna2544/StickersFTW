@@ -12,9 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +45,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -52,7 +58,8 @@ import com.royna.stickersftw.ui.adjustVideoRange
 import com.royna.stickersftw.ui.theme.appButtonColors
 import kotlinx.coroutines.delay
 
-/** Chooses the exact source range used to build a video sticker. */
+/** Chooses the exact source range used to build a video sticker, or, with
+ * [audioOnly], the part of an audio file used as a sticker's sound. */
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,20 +70,33 @@ fun TrimVideoScreen(
     selectedDurationMs: Long,
     position: Int = 1,
     total: Int = 1,
-    onRangeChanged: (startMs: Long, durationMs: Long) -> Unit,
+    audioOnly: Boolean = false,
+    onRangeChanged: (startMs: Long, durationMs: Long) -> Unit = { _, _ -> },
     onConfirm: (startMs: Long, durationMs: Long) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val player = remember(mediaUri) {
         ExoPlayer.Builder(context).build().apply {
-            volume = 0f
+            if (audioOnly) {
+                // Pauses whatever else is playing instead of mixing with it.
+                setAudioAttributes(AudioAttributes.DEFAULT, true)
+            } else {
+                volume = 0f
+            }
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true
         }
     }
     DisposableEffect(player) {
         onDispose(player::release)
+    }
+    if (audioOnly) {
+        // A muted clip can loop unnoticed behind another app. A sound cannot.
+        LifecycleStartEffect(player) {
+            player.playWhenReady = true
+            onStopOrDispose { player.playWhenReady = false }
+        }
     }
 
     var selectedStart by rememberSaveable(mediaUri, position) { mutableLongStateOf(startMs) }
@@ -126,10 +146,10 @@ fun TrimVideoScreen(
             TopAppBar(
                 title = {
                     Text(
-                        if (total > 1) {
-                            stringResource(R.string.trim_title_of, position, total)
-                        } else {
-                            stringResource(R.string.trim_title)
+                        when {
+                            audioOnly -> stringResource(R.string.trim_sound_title)
+                            total > 1 -> stringResource(R.string.trim_title_of, position, total)
+                            else -> stringResource(R.string.trim_title)
                         },
                     )
                 },
@@ -148,11 +168,17 @@ fun TrimVideoScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                // The preview alone can fill a short screen, and the button
+                // below it is the only way forward.
+                .verticalScroll(rememberScrollState())
                 .padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = stringResource(R.string.trim_body, formatTime(durationMs)),
+                text = stringResource(
+                    if (audioOnly) R.string.trim_sound_body else R.string.trim_body,
+                    formatTime(durationMs),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -162,15 +188,25 @@ fun TrimVideoScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    // There is nothing to see in a sound.
+                    .aspectRatio(if (audioOnly) 2.4f else 1f)
                     .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                PlayerSurface(
-                    player = player,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (audioOnly) {
+                    Icon(
+                        Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(56.dp),
+                    )
+                } else {
+                    PlayerSurface(
+                        player = player,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING) {
                     CircularProgressIndicator()
                 }

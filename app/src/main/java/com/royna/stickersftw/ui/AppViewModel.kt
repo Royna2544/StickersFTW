@@ -11,6 +11,8 @@ import com.royna.stickersftw.R
 import com.royna.stickersftw.SharedMedia
 import com.royna.stickersftw.data.SettingsRepository
 import com.royna.stickersftw.conversion.PackViolation
+import com.royna.stickersftw.conversion.SizeBudget
+import com.royna.stickersftw.conversion.SoundConvertResult
 import com.royna.stickersftw.data.StickerPackRepository
 import com.royna.stickersftw.data.ForkPackResult
 import com.royna.stickersftw.data.ThemeModeCache
@@ -39,6 +41,8 @@ import com.royna.stickersftw.operation.MixedPackQuestion
 import com.royna.stickersftw.operation.PackOperationController
 import com.royna.stickersftw.operation.PackOperationRequest
 import com.royna.stickersftw.operation.PackOperationService
+import com.royna.stickersftw.whatsapp.WhatsAppContract
+import com.royna.stickersftw.whatsapp.WhatsAppSoundSupport
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
@@ -491,9 +495,18 @@ class AppViewModel(
     fun refreshInstalledApps() {
         _installedApps.value = InstalledAppsState(
             telegramClient = detectTelegramClient(),
-            whatsappInstalled = isAnyPackageInstalled("com.whatsapp"),
-            whatsappBusinessInstalled = isAnyPackageInstalled("com.whatsapp.w4b"),
+            whatsappInstalled = isAnyPackageInstalled(WhatsAppContract.CONSUMER_PACKAGE),
+            whatsappBusinessInstalled = isAnyPackageInstalled(WhatsAppContract.BUSINESS_PACKAGE),
+            whatsappPlaysSounds =
+                WhatsAppSoundSupport.isSupportedBy(getApplication(), WhatsAppContract.CONSUMER_PACKAGE),
+            whatsappBusinessPlaysSounds =
+                WhatsAppSoundSupport.isSupportedBy(getApplication(), WhatsAppContract.BUSINESS_PACKAGE),
         )
+        // A running operation checks the pack's revision before it commits,
+        // so moving it now would throw that work away. The next resume will do.
+        if (!PackOperationController.isRunning) {
+            viewModelScope.launch { packRepository.offerWithheldSounds() }
+        }
     }
 
     /** Real official/official-ish builds are checked by exact package name
@@ -1173,7 +1186,21 @@ class AppViewModel(
         items: List<PickedMediaItem>,
     ) {
         val started = try {
-            trimCoordinator.begin(items) { prepared ->
+            trimCoordinator.begin(
+                picked = items,
+                // Re-editing opens media the pack already holds. Refusing it
+                // now would leave a sticker that can no longer be cropped.
+                maxVideoSidePx = SizeBudget.VIDEO_MAX_SIDE_PX
+                    .takeUnless { purpose is MediaPreparationPurpose.GridEdit },
+                onVideosTooLarge = { count ->
+                    _busyMessage.value = getApplication<Application>().resources.getQuantityString(
+                        R.plurals.err_videos_too_large,
+                        count,
+                        count,
+                        SizeBudget.VIDEO_MAX_SIDE_PX,
+                    )
+                },
+            ) { prepared ->
                 if (mediaPreparationDelivery.publish(generation)) {
                     _preparedMediaCompletion.value = PreparedMediaCompletion(
                         generation = generation,
@@ -1249,6 +1276,89 @@ class AppViewModel(
         viewModelScope.launch { trimCoordinator.keepFullImage() }
     }
 
+    // ---- Sticker sounds -----------------------------------------------
+
+    private val _soundRequest = MutableStateFlow<SoundRequest?>(null)
+    /** The audio file whose range is being chosen, if any. */
+    val soundRequest: StateFlow<SoundRequest?> = _soundRequest.asStateFlow()
+
+    private val _savingSoundPackId = MutableStateFlow<String?>(null)
+    /** The pack a sound is being made for. Seconds rather than minutes, so it
+     * does not go through the foreground service the way conversions do. */
+    val savingSoundPackId: StateFlow<String?> = _savingSoundPackId.asStateFlow()
+
+    suspend fun clipHasSound(packId: String, rowId: Long): Boolean =
+        packRepository.clipHasSound(packId, rowId)
+
+    /** Copies a picked audio file while its grant is valid, then asks which
+     * part of it to use. */
+    fun prepareStickerSound(packId: String, rowId: Long, uri: Uri) {
+        if (!beginSoundWork(packId)) return
+        viewModelScope.launch {
+            try {
+                val picked = PickedSound.ingest(uri, getApplication())
+                if (picked == null) {
+                    _busyMessage.value =
+                        getApplication<Application>().getString(R.string.err_sound_no_audio)
+                } else {
+                    _soundRequest.value = SoundRequest(packId, rowId, picked)
+                }
+            } finally {
+                _savingSoundPackId.value = null
+            }
+        }
+    }
+
+    fun confirmStickerSound(startMs: Long, durationMs: Long) {
+        val request = _soundRequest.value ?: return
+        if (!beginSoundWork(request.packId)) return
+        _soundRequest.value = null
+        saveSound {
+            try {
+                packRepository.setStickerSoundFromFile(
+                    request.packId,
+                    request.rowId,
+                    request.sound.file,
+                    request.sound.label,
+                    startMs,
+                    durationMs,
+                )
+            } finally {
+                request.sound.discard()
+            }
+        }
+    }
+
+    fun cancelStickerSound() {
+        _soundRequest.value?.sound?.discard()
+        _soundRequest.value = null
+    }
+
+    fun useClipSound(packId: String, rowId: Long) {
+        if (beginSoundWork(packId)) saveSound { packRepository.setStickerSoundFromClip(packId, rowId) }
+    }
+
+    fun clearStickerSound(packId: String, rowId: Long) {
+        if (beginSoundWork(packId)) saveSound { packRepository.clearStickerSound(packId, rowId) }
+    }
+
+    private fun beginSoundWork(packId: String): Boolean {
+        if (_savingSoundPackId.value != null || !ensureEditorOperationAvailable()) return false
+        _savingSoundPackId.value = packId
+        return true
+    }
+
+    private fun saveSound(save: suspend () -> SoundConvertResult) {
+        viewModelScope.launch {
+            try {
+                val result = save()
+                if (result is SoundConvertResult.Failed) _busyMessage.value = result.reason
+            } finally {
+                _savingSoundPackId.value = null
+            }
+        }
+    }
+
     fun disableUpdatesForPack(packId: String) {
         viewModelScope.launch { packRepository.setUpdateCheckEnabled(packId, false) }
     }
@@ -1278,7 +1388,7 @@ class AppViewModel(
      * is wrong through [whatsappBlocked] and returns null, which the button
      * already treats as "do not launch". */
     suspend fun addToWhatsappIntent(packId: String, packTitle: String, business: Boolean): Intent? {
-        val violations = packRepository.whatsappViolations(packId)
+        val violations = packRepository.whatsappViolations(packId, business)
         if (violations.isNotEmpty()) {
             _whatsappBlocked.value = WhatsappBlocked(packTitle, violations)
             return null
@@ -1327,6 +1437,7 @@ class AppViewModel(
     override fun onCleared() {
         sharedMediaDelivery.invalidate()
         cancelTrim()
+        cancelStickerSound()
         SharedMedia.discard(_sharedMedia.value, getApplication())
         _sharedMedia.value = emptyList()
         _sharedDeliveryActive.value = false

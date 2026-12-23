@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -128,5 +129,33 @@ class StickerContentProviderVersionTest {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
 
         assertArrayEquals(versioned.readBytes(), bytes)
+    }
+
+    /** The test process is not a WhatsApp that is known to play sounds, which
+     * makes it exactly the kind of caller that must not be told about one. */
+    @Test
+    fun aCallerNotKnownToPlaySoundsIsNotOfferedAny() {
+        val sound = File(context.filesDir, "packs/$packId/sounds/probe.opus")
+        sound.parentFile?.mkdirs()
+        sound.writeBytes(byteArrayOf(1, 2, 3))
+        runBlocking {
+            val sticker = database.stickerDao().getStickersOnce(packId).single()
+            database.stickerDao().upsert(sticker.copy(soundPath = sound.absolutePath, soundSource = "File"))
+        }
+        val authority = WhatsAppContract.authorityFor(context)
+
+        context.contentResolver.query(
+            Uri.parse("content://$authority/stickers/$packId"), null, null, null, null,
+        ).use { cursor ->
+            requireNotNull(cursor)
+            assertEquals(1, cursor.count)
+            cursor.moveToFirst()
+            assertTrue(cursor.isNull(cursor.getColumnIndexOrThrow("sticker_sound_file_name")))
+        }
+
+        val served = context.contentResolver.openInputStream(
+            Uri.parse("content://$authority/stickers_asset/$packId/probe.opus"),
+        )?.use { it.readBytes() }
+        assertArrayEquals(byteArrayOf(1, 2, 3), served)
     }
 }

@@ -72,4 +72,9 @@ data class PackEntity(
     val whatsappSyncedDataVersion: Int? = null,
     /** Local content revision represented by the linked Telegram set. */
     val telegramSyncedDataVersion: Int? = null,
+    /** Package name of the WhatsApp client that accepted this pack while it
+     * was too old to be given its sounds, or null when nothing was held back.
+     * WhatsApp will not come back for them by itself once it is updated: as
+     * far as it knows, it already has this revision. */
+    val soundsWithheldFrom: String? = null,
 )

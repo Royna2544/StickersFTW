@@ -22,6 +22,26 @@ object SourceSignature {
         else signature.substringBefore('|', "").takeIf { it.isNotBlank() }
     }
 
+    /** Takes [suffix], the marker saved with a hand-picked import, back out
+     * of [savedTitle], or returns null when it is not there. Only text after
+     * the Telegram title counts, so a set that is itself called
+     * "Cats (Custom)" is left alone. The marker is not always last: splitting
+     * by type adds another suffix behind it. */
+    internal fun withoutCustomSuffix(
+        savedTitle: String,
+        sourceTitle: String?,
+        isCustomSelection: Boolean,
+        suffix: String,
+    ): String? {
+        if (sourceTitle != null && savedTitle.startsWith(sourceTitle)) {
+            val added = savedTitle.removePrefix(sourceTitle)
+            return if (added.startsWith(suffix)) sourceTitle + added.removePrefix(suffix) else null
+        }
+        // Without a matching Telegram title to measure from, trust the ending
+        // only on a row that is known to be a custom selection.
+        return savedTitle.removeSuffix(suffix).takeIf { isCustomSelection && it != savedTitle && it.isNotBlank() }
+    }
+
     /** Compatibility check for signatures written before direct Telegram
      * exposed `file_unique_id`. If the old download locators still match, the
      * caller can safely replace that legacy baseline with [compute]'s stable

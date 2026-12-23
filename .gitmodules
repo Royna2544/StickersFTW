@@ -1,3 +1,6 @@
 [submodule "app/src/main/cpp/libwebp"]
 	path = app/src/main/cpp/libwebp
 	url = https://github.com/webmproject/libwebp.git
+[submodule "app/src/main/cpp/opus"]
+	path = app/src/main/cpp/opus
+	url = https://github.com/xiph/opus.git

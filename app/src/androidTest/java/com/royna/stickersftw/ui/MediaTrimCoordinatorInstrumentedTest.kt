@@ -5,11 +5,14 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import com.royna.stickersftw.SharedMedia
+import com.royna.stickersftw.TestMedia
+import com.royna.stickersftw.conversion.SizeBudget
 import com.royna.stickersftw.model.PickedMediaItem
 import com.royna.stickersftw.model.PickedMediaKind
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -55,6 +58,48 @@ class MediaTrimCoordinatorInstrumentedTest {
 
         coordinator.discardResolved(resolved)
         assertTrue(!prepared.exists())
+    }
+
+    @Test
+    fun videosOverTheSizeLimitAreLeftOutAndTheRestGoOn() = runBlocking {
+        val wide = TestMedia.copyToCache("clip_too_wide.mp4")
+        val small = TestMedia.copyToCache("clip_silent.mp4")
+        val coordinator = MediaTrimCoordinator(context)
+        var leftOut = 0
+
+        val started = coordinator.begin(
+            picked = listOf(wide, small).map {
+                PickedMediaItem(Uri.fromFile(it).toString(), PickedMediaKind.Video)
+            },
+            maxVideoSidePx = SizeBudget.VIDEO_MAX_SIDE_PX,
+            onVideosTooLarge = { leftOut = it },
+            onReady = {},
+        )
+
+        assertTrue(started)
+        assertEquals(1, leftOut)
+        assertEquals(1, coordinator.request.value?.total)
+        coordinator.cancel()
+
+        // Nothing left to do is not a flow, so it must not claim to be one.
+        assertFalse(
+            coordinator.begin(
+                picked = listOf(PickedMediaItem(Uri.fromFile(wide).toString(), PickedMediaKind.Video)),
+                maxVideoSidePx = SizeBudget.VIDEO_MAX_SIDE_PX,
+                onReady = {},
+            ),
+        )
+        // A sticker made before the limit existed can still be edited.
+        assertTrue(
+            coordinator.begin(
+                picked = listOf(PickedMediaItem(Uri.fromFile(wide).toString(), PickedMediaKind.Video)),
+                onReady = {},
+            ),
+        )
+        coordinator.cancel()
+        wide.delete()
+        small.delete()
+        Unit
     }
 
     @Test

@@ -305,4 +305,41 @@ class WhatsappPackValidatorTest {
         assertTrue(violations.contains(PackViolation.StickerNotSquare("a.webp", 100, 100)))
         assertTrue(violations.contains(PackViolation.EmojiCount("a.webp", 0)))
     }
+
+    private fun soundPack(sound: SoundToCheck) = pack(
+        stickers = listOf(sticker("0.webp").copy(sound = sound), sticker("1.webp"), sticker("2.webp")),
+    )
+
+    private fun soundInfo(durationMs: Long = 3_000, bytes: Long = 20_000, contiguous: Boolean = true) =
+        SoundToCheck.Readable(SoundInfo(durationMs, bytes, contiguous))
+
+    @Test
+    fun aPackMayMixStickersWithAndWithoutSounds() {
+        assertTrue(WhatsappPackValidator.isValid(soundPack(soundInfo())))
+        assertTrue(
+            WhatsappPackValidator.isValid(
+                soundPack(soundInfo(SizeBudget.SOUND_MAX_DURATION_MS, SizeBudget.SOUND_MAX_BYTES.toLong())),
+            ),
+        )
+    }
+
+    /** WhatsApp drops the pack rather than the sound, so each of these has to
+     * be caught before the hand-off. */
+    @Test
+    fun oneBadSoundRejectsThePack() {
+        val bad = listOf(
+            SoundToCheck.Unreadable,
+            soundInfo(durationMs = 0),
+            soundInfo(durationMs = SizeBudget.SOUND_MAX_DURATION_MS + 1),
+            soundInfo(bytes = SizeBudget.SOUND_MAX_BYTES + 1L),
+            soundInfo(contiguous = false),
+        )
+
+        for (sound in bad) {
+            assertEquals(
+                listOf(PackViolation.SoundInvalid("0.webp")),
+                WhatsappPackValidator.validate(soundPack(sound)),
+            )
+        }
+    }
 }

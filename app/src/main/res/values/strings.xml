@@ -54,11 +54,14 @@
 
     <!-- My Packs screen -->
     <string name="my_packs_title">My Packs</string>
+    <string name="cd_refresh_packs">Refresh packs</string>
     <string name="pack_choose_part">Choose a part</string>
     <string name="pack_part_number">Part %1$d</string>
     <!-- %1$s is the localized number of saved parts, %2$s the total sticker count. -->
     <string name="pack_parts_summary">%1$s · %2$s</string>
     <string name="pack_created_here">Created here</string>
+    <!-- Tag on a pack imported from hand-picked stickers. Keep it to one short word. -->
+    <string name="pack_custom_tag">Custom</string>
     <string name="pack_part_failed">Part failed</string>
     <!-- WhatsApp is a brand. Counts refer to saved packs, including static and animated halves. -->
     <string name="pack_parts_whatsapp_added">%1$d/%2$d on WhatsApp</string>
@@ -67,7 +70,8 @@
     <string name="search_packs_placeholder">Search packs…</string>
     <string name="pack_placeholder_title">Importing…</string>
     <string name="pack_publisher_you">You</string>
-    <!-- Keep the quoted leading spaces. These suffixes are appended to saved pack names. -->
+    <!-- Keep the quoted leading spaces. These suffixes are appended to saved pack names.
+         Changing the custom one leaves it showing on packs saved with the old text. -->
     <string name="pack_custom_suffix">" (Custom)"</string>
     <string name="pack_part_suffix">" (Part %1$d/%2$d)"</string>
     <string name="pack_animated_suffix">" (Animated)"</string>
@@ -295,6 +299,23 @@
     <string name="sticker_editor_progress">%1$d%%</string>
     <string name="action_undo">Undo</string>
 
+    <!-- Sound a sticker plays when it is tapped in WhatsApp -->
+    <string name="sticker_sound_title">Sound</string>
+    <string name="sticker_sound_none">No sound</string>
+    <!-- The audio of the video this sticker was made from. -->
+    <string name="sticker_sound_clip">The video\'s own sound</string>
+    <string name="sticker_sound_file">Audio file</string>
+    <string name="sticker_sound_body">Plays when someone taps the sticker in WhatsApp. Telegram stickers are always silent.</string>
+    <string name="sticker_sound_unsupported">Your version of WhatsApp can\'t play sticker sounds yet. The pack will be added without them, and you can refresh it after updating WhatsApp.</string>
+    <string name="sticker_sound_badge">Has sound</string>
+    <string name="sticker_sound_play">Play sound</string>
+    <string name="sticker_sound_stop">Stop sound</string>
+    <string name="sticker_sound_saving">Updating sound…</string>
+    <string name="err_sound_no_audio">No audio could be found in that file.</string>
+    <string name="err_sound_nothing_selected">There is no audio in the selected part.</string>
+    <string name="err_sound_decode">This device could not read that audio.</string>
+    <string name="err_sound_encode">The sound could not be encoded.</string>
+
     <!-- Imported/update-linked pack remix dialog -->
     <string name="remix_pack_title">Create an editable remix</string>
     <string name="remix_pack_message">The linked pack stays unchanged. This edit will be applied to a new local copy.</string>
@@ -397,6 +418,7 @@
         <item quantity="other">%1$s has %2$d emoji. WhatsApp needs 1 to %3$d.</item>
     </plurals>
     <string name="wa_bad_unreadable">%1$s could not be read.</string>
+    <string name="wa_bad_sound">The sound on %1$s is not one WhatsApp accepts. Choose it again or remove it.</string>
     <string name="wa_bad_tray_missing">This pack has no tray icon.</string>
     <string name="wa_bad_tray_size">The tray icon is %1$d KB. The limit is %2$d KB.</string>
     <string name="wa_bad_tray_dimensions">The tray icon is %1$d×%2$d px. Each side must be %3$d–%4$d px.</string>
@@ -489,6 +511,9 @@
     <string name="trim_title">Choose a range</string>
     <string name="trim_title_of">Choose a range (%1$d of %2$d)</string>
     <string name="trim_body">Choose up to 10 seconds from this %1$s clip. The selected part loops in the preview.</string>
+    <string name="trim_sound_title">Choose a part</string>
+    <!-- %1$s is the length of the whole audio file. -->
+    <string name="trim_sound_body">Choose up to 10 seconds from this %1$s recording. The selected part repeats while you listen.</string>
     <string name="trim_preview_time">Preview %1$s</string>
     <string name="trim_selected_duration">%1$s selected</string>
     <string name="trim_confirm">Use this part</string>
@@ -514,10 +539,15 @@
     <string name="pack_detail_full">This pack is full. WhatsApp allows 30 stickers per pack.</string>
     <string name="add_source_title">Add stickers from</string>
     <string name="add_source_device_media">Photos and videos</string>
-    <string name="add_source_device_media_body">Pick from this device</string>
+    <string name="add_source_device_media_body">Pick from this device. Videos can be up to 1920 pixels on the longest side, and you choose up to 10 seconds of each.</string>
     <plurals name="add_source_remaining">
         <item quantity="one">Room for %1$d more in this pack.</item>
         <item quantity="other">Room for %1$d more in this pack.</item>
+    </plurals>
+    <!-- %2$d is a length in pixels. -->
+    <plurals name="err_videos_too_large">
+        <item quantity="one">%1$d video was left out. The longest side can be at most %2$d pixels.</item>
+        <item quantity="other">%1$d videos were left out. The longest side can be at most %2$d pixels.</item>
     </plurals>
     <plurals name="err_pack_capacity">
         <item quantity="one">This pack has room for %1$d more sticker.</item>

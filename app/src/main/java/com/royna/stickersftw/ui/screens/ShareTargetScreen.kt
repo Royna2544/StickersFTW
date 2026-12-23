@@ -37,6 +37,7 @@ import com.royna.stickersftw.R
 import com.royna.stickersftw.conversion.SizeBudget
 import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
+import com.royna.stickersftw.ui.components.CustomSelectionTag
 import com.royna.stickersftw.ui.components.PageHeader
 
 /** Where shared media should go: into a new pack, or into one that has room.
@@ -153,11 +154,18 @@ fun ShareTargetScreen(
                                 .clickable(enabled = enabled) { onAddToPack(pack.id) },
                         ) {
                             Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = pack.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 2,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = pack.displayTitle,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 2,
+                                    )
+                                    if (pack.isCustomSelection) CustomSelectionTag()
+                                }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = pluralStringResource(
