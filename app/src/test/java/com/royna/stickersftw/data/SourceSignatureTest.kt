@@ -48,6 +48,34 @@ class SourceSignatureTest {
         size = 100,
     )
 
+    private fun withoutCustom(saved: String, source: String?, isCustomSelection: Boolean = true) =
+        SourceSignature.withoutCustomSuffix(saved, source, isCustomSelection, " (Custom)")
+
+    @Test
+    fun `custom suffix comes out from behind the Telegram title only`() {
+        assertEquals("Ducks", withoutCustom("Ducks (Custom)", "Ducks"))
+        // Both halves of a split lose the custom index but keep the name.
+        assertEquals("Ducks", withoutCustom("Ducks (Custom)", "Ducks", isCustomSelection = false))
+        assertEquals("Ducks (Animated)", withoutCustom("Ducks (Custom) (Animated)", "Ducks", isCustomSelection = false))
+        assertEquals(null, withoutCustom("Ducks", "Ducks"))
+        assertEquals(null, withoutCustom("Ducks (Part 1/2)", "Ducks", isCustomSelection = false))
+    }
+
+    @Test
+    fun `a Telegram title that already says custom is not shortened`() {
+        assertEquals(null, withoutCustom("Ducks (Custom)", "Ducks (Custom)", isCustomSelection = false))
+        assertEquals("Ducks (Custom)", withoutCustom("Ducks (Custom) (Custom)", "Ducks (Custom)"))
+    }
+
+    @Test
+    fun `without a usable Telegram title only a known custom selection is shortened`() {
+        assertEquals("Ducks", withoutCustom("Ducks (Custom)", null))
+        assertEquals("Ducks", withoutCustom("Ducks (Custom)", "Geese"))
+        assertEquals(null, withoutCustom("Ducks (Custom)", null, isCustomSelection = false))
+        assertEquals(null, withoutCustom("ducks", null))
+        assertEquals(null, withoutCustom(" (Custom)", null))
+    }
+
     @Test
     fun `display title uses original metadata across locales and preserves literal separators`() {
         val title = "Ducks | Friends: (Part 1/2)"

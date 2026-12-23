@@ -59,6 +59,8 @@
     <!-- %1$s is the localized number of saved parts, %2$s the total sticker count. -->
     <string name="pack_parts_summary">%1$s · %2$s</string>
     <string name="pack_created_here">Created here</string>
+    <!-- Tag on a pack imported from hand-picked stickers. Keep it to one short word. -->
+    <string name="pack_custom_tag">Custom</string>
     <string name="pack_part_failed">Part failed</string>
     <!-- WhatsApp is a brand. Counts refer to saved packs, including static and animated halves. -->
     <string name="pack_parts_whatsapp_added">%1$d/%2$d on WhatsApp</string>
@@ -67,7 +69,8 @@
     <string name="search_packs_placeholder">Search packs…</string>
     <string name="pack_placeholder_title">Importing…</string>
     <string name="pack_publisher_you">You</string>
-    <!-- Keep the quoted leading spaces. These suffixes are appended to saved pack names. -->
+    <!-- Keep the quoted leading spaces. These suffixes are appended to saved pack names.
+         Changing the custom one leaves it showing on packs saved with the old text. -->
     <string name="pack_custom_suffix">" (Custom)"</string>
     <string name="pack_part_suffix">" (Part %1$d/%2$d)"</string>
     <string name="pack_animated_suffix">" (Animated)"</string>

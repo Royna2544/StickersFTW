@@ -252,7 +252,7 @@ fun StickersFtwApp(
                 wasForked = false,
             )
         }
-        val title = requestRemixName(pack.title) ?: return null
+        val title = requestRemixName(pack.displayTitle) ?: return null
         val fork: ForkPackResult = viewModel.forkPackForLocalEdits(pack.id, title)
             ?: run {
                 android.widget.Toast.makeText(
@@ -771,7 +771,7 @@ fun StickersFtwApp(
                     value = viewModel.loadUpdateDiff(id)
                 }
                 PackUpdateDiffScreen(
-                    packTitle = pack?.title.orEmpty(),
+                    packTitle = pack?.displayTitle.orEmpty(),
                     state = diff,
                     onBack = { navController.popBackStack() },
                     onConfirm = {
@@ -798,7 +798,7 @@ fun StickersFtwApp(
                 ): List<Long>? = sourceRowIds.map { target.rowIdMap[it] ?: return null }
 
                 StickerGridScreen(
-                    packTitle = pack?.title.orEmpty(),
+                    packTitle = pack?.displayTitle.orEmpty(),
                     stickers = stickers,
                     onBack = { navController.popBackStack() },
                     onEdit = { rowId ->

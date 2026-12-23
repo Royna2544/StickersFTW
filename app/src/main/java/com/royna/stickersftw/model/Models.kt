@@ -214,7 +214,18 @@ data class StickerPack(
     val requiresLocalRemix: Boolean = false,
     /** Original Telegram title before the localized part and type suffixes. */
     val sourceTitle: String? = null,
+    /** Imported from a hand-picked selection, including both halves when that
+     * selection was split by type. Shown as a tag. */
+    val isCustomSelection: Boolean = false,
+    /** [title] with the custom-selection suffix taken out, or null when it
+     * has none. */
+    val titleWithoutCustomSuffix: String? = null,
 ) {
+    /** For screens that show the tag or are already about this one pack.
+     * WhatsApp and plain-text prompts have no tag to show, so they keep
+     * [title]. */
+    val displayTitle: String get() = titleWithoutCustomSuffix ?: title
+
     // The stored publisher is exported to WhatsApp. Display and search the
     // local label in the current language, even for previously created packs.
     fun displayAuthor(you: String): String = if (origin == PackOrigin.Created) you else author

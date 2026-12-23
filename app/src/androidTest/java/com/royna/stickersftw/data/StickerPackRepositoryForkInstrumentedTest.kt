@@ -11,6 +11,7 @@ import com.royna.stickersftw.model.PackOrigin
 import com.royna.stickersftw.model.PackStatus
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -119,6 +120,28 @@ class StickerPackRepositoryForkInstrumentedTest {
         }
         createdPackIds.forEach { File(context.filesDir, "packs/$it").deleteRecursively() }
         sourceDir.deleteRecursively()
+    }
+
+    @Test
+    fun customSelectionIsRecognisedFromRowsSavedByOlderBuilds() = runBlocking {
+        val source = checkNotNull(database.packDao().getPack(sourcePackId))
+        suspend fun shown(title: String, partIndex: Int): Pair<String, Boolean> {
+            database.packDao().upsert(
+                source.copy(title = title, importPartIndex = partIndex, sourceSignature = "Upstream|a:🙂"),
+            )
+            val pack = repository.observePacks().first().single { it.id == sourcePackId }
+            // WhatsApp is handed the saved name, which has to stay as it was.
+            assertEquals(title, pack.title)
+            return pack.displayTitle to pack.isCustomSelection
+        }
+
+        assertEquals("Upstream" to true, shown("Upstream (Custom)", StickerPackRepository.CUSTOM_PART_INDEX))
+        assertEquals("Upstream" to true, shown("Upstream (Custom)", StickerPackRepository.STATIC_SPLIT_PART_INDEX))
+        assertEquals(
+            "Upstream (Animated)" to true,
+            shown("Upstream (Custom) (Animated)", StickerPackRepository.ANIMATED_SPLIT_PART_INDEX),
+        )
+        assertEquals("Upstream (Part 3/4)" to false, shown("Upstream (Part 3/4)", 2))
     }
 
     @Test

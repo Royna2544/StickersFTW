@@ -3101,12 +3101,26 @@ class StickerPackRepository(
         val origin = PackOrigin.valueOf(pack.origin)
         val status = PackStatus.valueOf(pack.status)
         val telegramPushedCount = sortedStickers.count { it.convertedTelegramPath != null }
+        // Also scrubbed on the way in, but rows written before that was
+        // added still hold the raw title, and a stored one would otherwise
+        // keep garbling the UI around it forever.
+        val title = sanitizeTitle(pack.title)
+        val sourceTitle = SourceSignature.displayTitle(pack.sourceSignature, pack.title)
+            ?.let(::sanitizeTitle)
+        val hasCustomIndex = pack.importPartIndex == CUSTOM_PART_INDEX
+        val titleWithoutCustomSuffix = if (origin == PackOrigin.Imported) {
+            SourceSignature.withoutCustomSuffix(
+                savedTitle = title,
+                sourceTitle = sourceTitle,
+                isCustomSelection = hasCustomIndex,
+                suffix = appContext.getString(R.string.pack_custom_suffix),
+            )
+        } else {
+            null
+        }
         return StickerPack(
             id = pack.id,
-            // Also scrubbed on the way in, but rows written before that was
-            // added still hold the raw title, and a stored one would otherwise
-            // keep garbling the UI around it forever.
-            title = sanitizeTitle(pack.title),
+            title = title,
             author = pack.publisher,
             origin = origin,
             stickerCount = pack.stickerCount,
@@ -3161,8 +3175,12 @@ class StickerPackRepository(
             telegramSetName = if (pack.origin == PackOrigin.Imported.name) pack.telegramSetName else null,
             importPartIndex = pack.importPartIndex,
             sourcePartIndex = pack.sourcePartIndex,
-            sourceTitle = SourceSignature.displayTitle(pack.sourceSignature, pack.title)
-                ?.let(::sanitizeTitle),
+            sourceTitle = sourceTitle,
+            // Splitting by type replaces the custom index on both halves, so
+            // for those the saved suffix is the only record of it.
+            isCustomSelection = origin == PackOrigin.Imported &&
+                (hasCustomIndex || titleWithoutCustomSuffix != null),
+            titleWithoutCustomSuffix = titleWithoutCustomSuffix,
             conversionBias = pack.conversionBias
                 ?.let { stored -> ConversionBias.entries.firstOrNull { it.name == stored } },
             convertedAppVersionCode = pack.convertedAppVersionCode,

@@ -2,7 +2,12 @@ package com.royna.stickersftw.ui.screens
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -12,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.royna.stickersftw.R
 import com.royna.stickersftw.model.PackOrigin
@@ -19,6 +25,8 @@ import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
 import com.royna.stickersftw.model.TelegramFreshnessState
 import com.royna.stickersftw.model.WhatsappFreshnessState
+import com.royna.stickersftw.ui.components.PackGridCard
+import com.royna.stickersftw.ui.components.PackListCard
 import com.royna.stickersftw.ui.components.TelegramPackBadge
 import com.royna.stickersftw.ui.components.WhatsappFreshnessBadge
 import com.royna.stickersftw.ui.components.ReimportUpdatedPackDialog
@@ -167,6 +175,39 @@ class PackFreshnessUiTest {
             .assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription(context.getString(R.string.cd_force_refresh))
             .assertCountEquals(0)
+    }
+
+    @Test
+    fun customSelectionIsATagInsteadOfPartOfTheTitle() {
+        var showGrid by mutableStateOf(false)
+        val custom = pack(origin = PackOrigin.Imported).copy(
+            title = "Fresh pack (Custom)",
+            isCustomSelection = true,
+            titleWithoutCustomSuffix = "Fresh pack",
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                if (showGrid) {
+                    // The narrowest a pinned card gets in the Convert grid.
+                    PackGridCard(custom, onClick = {}, modifier = Modifier.width(158.dp))
+                } else {
+                    PackListCard(custom, onClick = {}, onTogglePinned = {}, onDelete = {})
+                }
+            }
+        }
+
+        repeat(2) {
+            composeRule.onNodeWithText("Fresh pack").assertIsDisplayed()
+            composeRule.onNodeWithText(context.getString(R.string.pack_custom_tag)).assertIsDisplayed()
+            composeRule.runOnIdle { showGrid = true }
+        }
+    }
+
+    @Test
+    fun ordinaryImportHasNoCustomTag() {
+        showMyPacks(pack(origin = PackOrigin.Imported))
+
+        composeRule.onAllNodesWithText(context.getString(R.string.pack_custom_tag)).assertCountEquals(0)
     }
 
     private fun showMyPacks(item: StickerPack) {

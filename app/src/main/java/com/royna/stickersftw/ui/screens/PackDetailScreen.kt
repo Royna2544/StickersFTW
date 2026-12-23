@@ -476,7 +476,7 @@ private fun PackHeroCard(pack: StickerPack) {
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                pack.title,
+                pack.displayTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center,
             )

@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.royna.stickersftw.R
 import com.royna.stickersftw.model.PackOrigin
@@ -67,8 +68,30 @@ internal fun PackPlatformBadges(pack: StickerPack) {
     if (pack.origin == PackOrigin.Created) {
         NeutralBadge(stringResource(R.string.pack_created_here), Icons.Rounded.Create)
     }
+    if (pack.isCustomSelection) CustomSelectionTag()
     TelegramPackBadge(pack)
     WhatsappFreshnessBadge(pack.whatsappFreshness)
+}
+
+/** Marks a pack made from hand-picked stickers, next to a title that no longer
+ * says so. Text only, so it still fits beside a pinned card's thumbnail. */
+@Composable
+internal fun CustomSelectionTag(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+        contentColor = badgeTextColor(MaterialTheme.colorScheme.primary),
+        shape = RoundedCornerShape(100.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.pack_custom_tag),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
