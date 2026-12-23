@@ -31,11 +31,11 @@ class AppDatabaseMigrationInstrumentedTest {
     }
 
     @Test
-    fun migrationSixToEightPreservesRowsAndBackfillsRevisionAnchors() {
+    fun migrationFromSixPreservesRowsAndBackfillsRevisionAnchors() {
         createVersionSixDatabase()
 
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
-            .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8)
+            .addMigrations(AppDatabase.MIGRATION_6_7, AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
             .build()
             .also { roomDatabase = it }
 
@@ -61,11 +61,11 @@ class AppDatabaseMigrationInstrumentedTest {
     }
 
     @Test
-    fun migrationSevenToEightPreservesRowsAndLeavesHistoricalBuildUnknown() {
+    fun migrationFromSevenPreservesRowsAndLeavesHistoricalBuildUnknown() {
         createVersionSevenDatabase()
 
         val migrated = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
-            .addMigrations(AppDatabase.MIGRATION_7_8)
+            .addMigrations(AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9)
             .build()
             .also { roomDatabase = it }
 
@@ -88,6 +88,31 @@ class AppDatabaseMigrationInstrumentedTest {
         val stamped = runBlocking { migrated.packDao().getPack("imported")!! }
         assertEquals(3, stamped.convertedAppVersionCode)
         assertEquals("1.1", stamped.convertedAppVersionName)
+    }
+
+    @Test
+    fun migrationEightToNineLeavesEveryExistingStickerSilent() {
+        createVersionEightDatabase()
+
+        val migrated = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .addMigrations(AppDatabase.MIGRATION_8_9)
+            .build()
+            .also { roomDatabase = it }
+
+        runBlocking {
+            val pack = migrated.packDao().getPack("created-full")!!
+            assertEquals(7, pack.imageDataVersion)
+            assertNull(pack.soundsWithheldFrom)
+            val stickers = migrated.stickerDao().getStickersOnce("created-full")
+            assertEquals(2, stickers.size)
+            for (sticker in stickers) {
+                assertNull(sticker.soundPath)
+                assertNull(sticker.soundSource)
+                assertNull(sticker.soundLabel)
+            }
+            migrated.stickerDao().upsert(stickers.first().copy(soundPath = "/s.opus", soundSource = "File"))
+            assertEquals("/s.opus", migrated.stickerDao().findByRowId(stickers.first().rowId)!!.soundPath)
+        }
     }
 
     private fun createVersionSixDatabase() {
@@ -170,6 +195,17 @@ class AppDatabaseMigrationInstrumentedTest {
             db.execSQL("ALTER TABLE packs ADD COLUMN whatsappSyncedDataVersion INTEGER")
             db.execSQL("ALTER TABLE packs ADD COLUMN telegramSyncedDataVersion INTEGER")
             db.version = 7
+        }
+    }
+
+    private fun createVersionEightDatabase() {
+        createVersionSevenDatabase()
+        SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(databaseName), null).use { db ->
+            db.execSQL("ALTER TABLE packs ADD COLUMN convertedAppVersionCode INTEGER")
+            db.execSQL("ALTER TABLE packs ADD COLUMN convertedAppVersionName TEXT")
+            db.execSQL("ALTER TABLE packs ADD COLUMN sourcePartIndex INTEGER")
+            db.execSQL("ALTER TABLE stickers ADD COLUMN remoteStableId TEXT")
+            db.version = 8
         }
     }
 

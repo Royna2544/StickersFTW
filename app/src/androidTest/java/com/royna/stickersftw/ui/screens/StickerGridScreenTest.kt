@@ -5,13 +5,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import com.royna.stickersftw.R
 import com.royna.stickersftw.model.StickerGridItem
+import com.royna.stickersftw.model.StickerSound
+import com.royna.stickersftw.model.StickerSoundSource
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,6 +54,71 @@ class StickerGridScreenTest {
         composeRule.onNodeWithText(
             context.getString(R.string.sticker_editor_delete_minimum),
         ).fetchSemanticsNode()
+    }
+
+    @Test
+    fun aStickerWithoutClipAudioOffersOnlySilenceOrAFile() {
+        composeRule.setContent {
+            MaterialTheme {
+                StickerGridScreen(packTitle = "Pack", stickers = stickers(3), onBack = {})
+            }
+        }
+        composeRule
+            .onNodeWithContentDescription(context.getString(R.string.sticker_editor_sticker, 1))
+            .performClick()
+
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_none))
+            .assertIsSelected()
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_file))
+            .assertIsNotSelected()
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_clip))
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.sticker_sound_play))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_body)).assertExists()
+    }
+
+    @Test
+    fun soundChoicesActOnTheOpenedSticker() {
+        val used = mutableListOf<Long>()
+        val cleared = mutableListOf<Long>()
+        val items = stickers(3).mapIndexed { index, item ->
+            if (index == 1) {
+                item.copy(sound = StickerSound("/missing.opus", StickerSoundSource.File, "meme.mp3"))
+            } else {
+                item
+            }
+        }
+        composeRule.setContent {
+            MaterialTheme {
+                StickerGridScreen(
+                    packTitle = "Pack",
+                    stickers = items,
+                    onBack = {},
+                    clipHasSound = { true },
+                    onUseClipSound = used::add,
+                    onClearSound = cleared::add,
+                    whatsappPlaysSounds = false,
+                )
+            }
+        }
+        fun open() = composeRule
+            .onNodeWithContentDescription(context.getString(R.string.sticker_editor_sticker, 2), substring = true)
+            .performClick()
+
+        open()
+        composeRule.onNodeWithText("meme.mp3", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_unsupported)).assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_clip))
+            .performScrollTo()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(listOf(items[1].rowId), used) }
+
+        open()
+        composeRule.onNodeWithText(context.getString(R.string.sticker_sound_none))
+            .performScrollTo()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(listOf(items[1].rowId), cleared) }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.royna.stickersftw.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -30,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,6 +83,7 @@ import com.royna.stickersftw.model.PickedMediaItem
 import com.royna.stickersftw.model.PickedMediaKind
 import com.royna.stickersftw.model.StickerGridItem
 import com.royna.stickersftw.model.parseStickerEmojis
+import com.royna.stickersftw.ui.components.StickerSoundSection
 import com.royna.stickersftw.ui.components.StickerThumbnail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +97,8 @@ import kotlin.math.pow
 private const val MIN_CELL_SIZE_DP = 64f
 private const val MAX_CELL_SIZE_DP = 220f
 private const val MIN_PACK_SIZE = 3
+/** Ogg files are filed under `application` by some document providers. */
+private val SOUND_MIME_TYPES = arrayOf("audio/*", "application/ogg")
 
 enum class StickerEditorPendingUndo {
     Delete,
@@ -110,6 +115,13 @@ fun StickerGridScreen(
     onReplace: (Long, PickedMediaItem) -> Unit = { _, _ -> },
     onUpdateEmoji: suspend (Long, String) -> Boolean? = { _, _ -> false },
     onSetTray: suspend (Long) -> Boolean? = { false },
+    /** Whether a sticker's own video has audio it could use as its sound. */
+    clipHasSound: suspend (Long) -> Boolean = { false },
+    onPickSound: (Long, Uri) -> Unit = { _, _ -> },
+    onUseClipSound: (Long) -> Unit = {},
+    onClearSound: (Long) -> Unit = {},
+    /** False when the installed WhatsApp is too old to be given sounds. */
+    whatsappPlaysSounds: Boolean = true,
     onDelete: suspend (Long) -> Boolean? = { false },
     onReorder: suspend (List<Long>) -> Boolean? = { false },
     onUndo: suspend () -> Unit = {},
@@ -129,6 +141,7 @@ fun StickerGridScreen(
     var cellSizeDp by remember { mutableFloatStateOf(110f) }
     var selectedRowId by remember { mutableStateOf<Long?>(null) }
     var pendingReplaceRowId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingSoundRowId by rememberSaveable { mutableStateOf<Long?>(null) }
     var draggingRowId by remember { mutableStateOf<Long?>(null) }
     var dragPointer by remember { mutableStateOf(Offset.Zero) }
     var dragTouchOffset by remember { mutableStateOf(Offset.Zero) }
@@ -282,6 +295,14 @@ fun StickerGridScreen(
             }
             onReplace(rowId, PickedMediaItem(uri = uri.toString(), kind = kind))
         }
+    }
+
+    val soundLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val rowId = pendingSoundRowId
+        pendingSoundRowId = null
+        if (uri != null && rowId != null) onPickSound(rowId, uri)
     }
 
     val interactionsEnabled = !isBusy && !undoPending
@@ -492,6 +513,20 @@ fun StickerGridScreen(
                                     )
                                 }
                             }
+                            if (item.sound != null) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = stringResource(R.string.sticker_sound_badge),
+                                        modifier = Modifier.padding(5.dp).size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -515,6 +550,21 @@ fun StickerGridScreen(
                     replaceLauncher.launch(
                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
                     )
+                },
+                clipHasSound = { clipHasSound(selected.rowId) },
+                whatsappPlaysSounds = whatsappPlaysSounds,
+                onPickSound = {
+                    pendingSoundRowId = selected.rowId
+                    selectedRowId = null
+                    soundLauncher.launch(SOUND_MIME_TYPES)
+                },
+                onUseClipSound = {
+                    selectedRowId = null
+                    onUseClipSound(selected.rowId)
+                },
+                onClearSound = {
+                    selectedRowId = null
+                    onClearSound(selected.rowId)
                 },
                 onSaveEmoji = { emoji ->
                     val success = onUpdateEmoji(selected.rowId, emoji)
@@ -581,6 +631,11 @@ private fun StickerEditorSheet(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onReplace: () -> Unit,
+    clipHasSound: suspend () -> Boolean,
+    whatsappPlaysSounds: Boolean,
+    onPickSound: () -> Unit,
+    onUseClipSound: () -> Unit,
+    onClearSound: () -> Unit,
     onSaveEmoji: suspend (String) -> Boolean?,
     onSetTray: suspend () -> Boolean?,
     onDelete: suspend () -> Boolean?,
@@ -669,6 +724,18 @@ private fun StickerEditorSheet(
             ) {
                 Text(stringResource(R.string.sticker_editor_save_emoji))
             }
+
+            HorizontalDivider()
+            StickerSoundSection(
+                rowId = item.rowId,
+                sound = item.sound,
+                enabled = actionsEnabled && !isSaving,
+                clipHasSound = clipHasSound,
+                whatsappPlaysSounds = whatsappPlaysSounds,
+                onPickFile = onPickSound,
+                onUseClip = onUseClipSound,
+                onClear = onClearSound,
+            )
 
             HorizontalDivider()
             FilledTonalButton(

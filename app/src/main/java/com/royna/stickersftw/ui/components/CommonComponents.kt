@@ -966,6 +966,7 @@ private fun PackViolation.describe(): String = when (this) {
         R.plurals.wa_bad_emoji_count, count, sticker, count, SizeBudget.MAX_EMOJIS,
     )
     is PackViolation.UnreadableSticker -> stringResource(R.string.wa_bad_unreadable, sticker)
+    is PackViolation.SoundInvalid -> stringResource(R.string.wa_bad_sound, sticker)
     PackViolation.TrayMissing -> stringResource(R.string.wa_bad_tray_missing)
     is PackViolation.TrayTooLarge -> stringResource(
         R.string.wa_bad_tray_size, bytes.asKilobytes(), limitBytes / 1024,

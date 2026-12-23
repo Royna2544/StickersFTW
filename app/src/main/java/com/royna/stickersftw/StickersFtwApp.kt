@@ -2,6 +2,7 @@ package com.royna.stickersftw
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,6 +40,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.royna.stickersftw.conversion.SizeBudget
 import com.royna.stickersftw.data.StickerPackRepository
 import com.royna.stickersftw.data.ForkPackResult
 import com.royna.stickersftw.data.model.PackUpdateDiffResult
@@ -189,6 +191,7 @@ fun StickersFtwApp(
     val reconversionCheckPackId by viewModel.reconversionCheckPackId.collectAsStateWithLifecycle()
     val trimRequest by viewModel.trimRequest.collectAsStateWithLifecycle()
     val cropRequest by viewModel.cropRequest.collectAsStateWithLifecycle()
+    val soundRequest by viewModel.soundRequest.collectAsStateWithLifecycle()
     val mixedPackQuestion by viewModel.mixedPackQuestion.collectAsStateWithLifecycle()
     val busyMessage by viewModel.busyMessage.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -202,6 +205,13 @@ fun StickersFtwApp(
     var pendingRemixUndoPackId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRemixUndoKind by rememberSaveable { mutableStateOf<String?>(null) }
     val remixFailedMessage = stringResource(R.string.remix_pack_failed)
+
+    // WhatsApp may have been installed or updated since, and an update can be
+    // what makes it able to play sticker sounds.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshInstalledApps()
+        onPauseOrDispose { }
+    }
 
     // WhatsApp can remove packs while FTW is in the background. Re-check
     // presence whenever the app resumes; this is passive and never advances
@@ -779,6 +789,9 @@ fun StickersFtwApp(
                 val stickers by remember(id) { viewModel.observePackStickers(id) }
                     .collectAsStateWithLifecycle(initialValue = emptyList())
 
+                val savingSoundPackId by viewModel.savingSoundPackId.collectAsStateWithLifecycle()
+                val isConverting = conversion.isRunning && conversion.packId == id
+
                 fun mappedRows(
                     target: EditablePackTarget,
                     sourceRowIds: List<Long>,
@@ -828,6 +841,17 @@ fun StickersFtwApp(
                             }
                             replay?.succeeded
                         }
+                    },
+                    // Sounds go onto the pack as it is, linked or not, so none
+                    // of these pass through the remix prompt.
+                    clipHasSound = { rowId -> viewModel.clipHasSound(id, rowId) },
+                    onPickSound = { rowId, uri -> viewModel.prepareStickerSound(id, rowId, uri) },
+                    onUseClipSound = { rowId -> viewModel.useClipSound(id, rowId) },
+                    onClearSound = { rowId -> viewModel.clearStickerSound(id, rowId) },
+                    whatsappPlaysSounds = !whatsappAvailable || if (useBusinessWhatsapp) {
+                        installedApps.whatsappBusinessPlaysSounds
+                    } else {
+                        installedApps.whatsappPlaysSounds
                     },
                     onDelete = { rowId ->
                         val sourcePack = pack
@@ -884,9 +908,13 @@ fun StickersFtwApp(
                             pendingRemixUndoKind = null
                         }
                     },
-                    isBusy = conversion.isRunning && conversion.packId == id,
-                    busyStage = conversion.stage,
-                    busyProgress = conversion.progress,
+                    isBusy = isConverting || savingSoundPackId == id,
+                    busyStage = if (isConverting) {
+                        conversion.stage
+                    } else {
+                        stringResource(R.string.sticker_sound_saving)
+                    },
+                    busyProgress = if (isConverting) conversion.progress else 0f,
                 )
             }
             composable(Routes.Conversion) { entry ->
@@ -994,6 +1022,28 @@ fun StickersFtwApp(
                 onBack = {
                     viewModel.cancelTrim()
                 },
+            )
+        }
+    }
+
+    soundRequest?.let { request ->
+        Dialog(
+            onDismissRequest = viewModel::cancelStickerSound,
+            properties = DialogProperties(
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+        ) {
+            TrimVideoScreen(
+                mediaUri = Uri.fromFile(request.sound.file).toString(),
+                durationMs = request.sound.durationMs,
+                startMs = 0L,
+                selectedDurationMs = request.sound.durationMs
+                    .coerceAtMost(SizeBudget.SOUND_MAX_DURATION_MS),
+                audioOnly = true,
+                onConfirm = viewModel::confirmStickerSound,
+                onBack = viewModel::cancelStickerSound,
             )
         }
     }

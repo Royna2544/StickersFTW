@@ -10,14 +10,18 @@ import com.royna.stickersftw.R
 import com.royna.stickersftw.conversion.PackConversionPlanner
 import com.royna.stickersftw.conversion.PlannerResult
 import com.royna.stickersftw.conversion.PackToCheck
+import com.royna.stickersftw.conversion.OpusSoundProbe
 import com.royna.stickersftw.conversion.PackViolation
 import com.royna.stickersftw.conversion.StickerToCheck
 import com.royna.stickersftw.conversion.WebpProbe
 import com.royna.stickersftw.conversion.WhatsappPackValidator
 import com.royna.stickersftw.conversion.SizeBudget
+import com.royna.stickersftw.conversion.SoundConvertResult
+import com.royna.stickersftw.conversion.SoundToCheck
 import com.royna.stickersftw.conversion.StickerConversionPipeline
 import com.royna.stickersftw.conversion.StickerConvertResult
 import com.royna.stickersftw.conversion.StickerMediaType
+import com.royna.stickersftw.conversion.StickerSoundConverter
 import com.royna.stickersftw.conversion.StickerTypeClassifier
 import com.royna.stickersftw.conversion.message
 import com.royna.stickersftw.data.local.AppDatabase
@@ -42,6 +46,8 @@ import com.royna.stickersftw.model.PickedMediaItem
 import com.royna.stickersftw.model.PickedMediaKind
 import com.royna.stickersftw.model.StickerGridItem
 import com.royna.stickersftw.model.StickerPack
+import com.royna.stickersftw.model.StickerSound
+import com.royna.stickersftw.model.StickerSoundSource
 import com.royna.stickersftw.model.deriveNeedsReconversion
 import com.royna.stickersftw.model.deriveTelegramFreshness
 import com.royna.stickersftw.model.deriveWhatsappFreshness
@@ -55,8 +61,10 @@ import com.royna.stickersftw.network.TelegramBackendProvider
 import com.royna.stickersftw.network.dto.StickerDto
 import com.royna.stickersftw.network.dto.StickerSetDto
 import com.royna.stickersftw.network.retryTransientErrors
+import com.royna.stickersftw.whatsapp.StickerContentProvider
 import com.royna.stickersftw.whatsapp.WhatsAppContract
 import com.royna.stickersftw.whatsapp.WhatsAppIntents
+import com.royna.stickersftw.whatsapp.WhatsAppSoundSupport
 import com.royna.stickersftw.whatsapp.WhatsAppWhitelistChecker
 import java.io.File
 import java.util.UUID
@@ -122,7 +130,14 @@ data class ForkPackResult(
 /** Unifies Room persistence, the network client, the conversion pipeline,
  * and WhatsApp registration behind one API the ViewModel drives. Constructed
  * manually (no DI framework), mirroring the existing SettingsRepository. */
-class StickerPackRepository(private val appContext: Context) {
+class StickerPackRepository(
+    private val appContext: Context,
+    /** Whether the named WhatsApp client can be given sounds. Replaceable
+     * because the answer otherwise depends on what the device has installed. */
+    private val playsSounds: (packageName: String) -> Boolean = {
+        WhatsAppSoundSupport.isSupportedBy(appContext, it)
+    },
+) {
     private val database = AppDatabase.getInstance(appContext)
     private val packDao: PackDao = database.packDao()
     private val stickerDao: StickerDao = database.stickerDao()
@@ -160,6 +175,7 @@ class StickerPackRepository(private val appContext: Context) {
                             isVideo = type == StickerMediaType.Video,
                             isTray = packWithStickers.pack.trayStickerRowId == sticker.rowId,
                             canEditVisual = type != StickerMediaType.AnimatedLottie,
+                            sound = sticker.sound(),
                         )
                     }
                 }
@@ -205,7 +221,12 @@ class StickerPackRepository(private val appContext: Context) {
                         sourcePath = sticker.convertedWhatsappPath,
                         destination = File(newPackDir, "converted/$index-$token.webp"),
                     )
-                    StagedForkSticker(sticker, original, whatsapp)
+                    val sound = copyForkAsset(
+                        packsRoot = packsRoot,
+                        sourcePath = sticker.soundPath,
+                        destination = soundFile(newPackDir, "$index-$token"),
+                    )
+                    StagedForkSticker(sticker, original, whatsapp, sound)
                 }
                 val stagedTray = copyForkAsset(
                     packsRoot = packsRoot,
@@ -252,6 +273,7 @@ class StickerPackRepository(private val appContext: Context) {
                             trayStickerRowId = null,
                             whatsappSyncedDataVersion = null,
                             telegramSyncedDataVersion = null,
+                            soundsWithheldFrom = null,
                         )
                         packDao.upsert(fork)
 
@@ -271,6 +293,7 @@ class StickerPackRepository(private val appContext: Context) {
                                     // successful-push marker. Keeping it would
                                     // make a future publish skip the copied row.
                                     convertedTelegramPath = null,
+                                    soundPath = staged.soundPath,
                                 ),
                             )
                             rowIdMap[staged.source.rowId] = newRowId
@@ -370,7 +393,8 @@ class StickerPackRepository(private val appContext: Context) {
         } else {
             null
         }
-        val newFiles = listOfNotNull(newOriginal, newWhatsapp, newTray)
+        val newSound = soundFile(packDir, "$rowId-$token")
+        val newFiles = listOfNotNull(newOriginal, newWhatsapp, newTray, newSound)
         var committed = false
 
         try {
@@ -435,6 +459,19 @@ class StickerPackRepository(private val appContext: Context) {
                 }
             }
 
+            // A sound taken from the clip belongs to the part of it that was
+            // chosen, so it is taken again from the new range or the new clip.
+            // Artwork with no audio in that part leaves the sticker silent; a
+            // sound from a file is untouched either way.
+            val followsClip = initialSticker.soundSource == StickerSoundSource.Clip.name
+            val hasNewSound = followsClip && StickerSoundConverter.convert(
+                appContext,
+                newOriginal,
+                newSound,
+                startMs = item.trimStartMs,
+                durationMs = item.trimDurationMs,
+            ) is SoundConvertResult.Success
+
             val replaced = withContext(NonCancellable) {
                 database.withTransaction {
                     val currentPack = packDao.getPack(packId) ?: return@withTransaction null
@@ -467,6 +504,13 @@ class StickerPackRepository(private val appContext: Context) {
                             cropTop = item.crop?.top,
                             cropRight = item.crop?.right,
                             cropBottom = item.crop?.bottom,
+                            soundPath = when {
+                                hasNewSound -> newSound.absolutePath
+                                followsClip -> null
+                                else -> currentSticker.soundPath
+                            },
+                            soundSource = currentSticker.soundSource
+                                .takeIf { hasNewSound || !followsClip },
                         ),
                     )
                     packDao.upsert(
@@ -491,6 +535,7 @@ class StickerPackRepository(private val appContext: Context) {
                                 edit.oldSticker.originalFilePath,
                                 edit.oldSticker.convertedWhatsappPath,
                                 edit.oldTrayPath,
+                                edit.oldSticker.soundPath.takeIf { followsClip },
                             ),
                         )
                     }
@@ -594,6 +639,100 @@ class StickerPackRepository(private val appContext: Context) {
         }
         deleteOwnedPackFiles(packDir, listOf(oldTray).filter(String::isNotEmpty))
         true
+    }
+
+    /** Whether this sticker's own video has audio it could use. */
+    suspend fun clipHasSound(packId: String, rowId: Long): Boolean = withContext(Dispatchers.IO) {
+        val sticker = stickerDao.findByRowIdInPack(packId, rowId) ?: return@withContext false
+        sticker.mediaType() == StickerMediaType.Video &&
+            sticker.originalFilePath?.let { StickerSoundConverter.hasAudio(File(it)) } == true
+    }
+
+    /** Gives a sticker up to ten seconds of [source], which stays the
+     * caller's to delete. */
+    suspend fun setStickerSoundFromFile(
+        packId: String,
+        rowId: Long,
+        source: File,
+        label: String?,
+        startMs: Long,
+        durationMs: Long,
+    ): SoundConvertResult = replaceStickerSound(packId, rowId) { _, output ->
+        StickerSoundConverter.convert(appContext, source, output, startMs, durationMs) to
+            StickerSound(output.absolutePath, StickerSoundSource.File, label)
+    }
+
+    /** Gives a video sticker the audio under the frames it shows. */
+    suspend fun setStickerSoundFromClip(packId: String, rowId: Long): SoundConvertResult =
+        replaceStickerSound(packId, rowId) { sticker, output ->
+            val original = sticker.originalFilePath?.let(::File)?.takeIf(File::exists)
+            val result = if (original == null) {
+                SoundConvertResult.Failed(appContext.getString(R.string.err_sound_no_audio))
+            } else {
+                StickerSoundConverter.convert(
+                    appContext,
+                    original,
+                    output,
+                    startMs = sticker.trimStartMs,
+                    durationMs = sticker.trimDurationMs,
+                )
+            }
+            result to StickerSound(output.absolutePath, StickerSoundSource.Clip)
+        }
+
+    suspend fun clearStickerSound(packId: String, rowId: Long): SoundConvertResult =
+        replaceStickerSound(packId, rowId) { _, _ -> SoundConvertResult.Success to null }
+
+    /** Swaps one sticker's sound without disturbing anything else about it.
+     *
+     * Unlike the other edits this applies to an imported pack in place, not to
+     * a remix. The sound is not something the Telegram set has or could
+     * contradict, and a remix stops following that set, which is a lot to give
+     * up for one. Re-importing carries it over; see [carriedSounds]. */
+    private suspend fun replaceStickerSound(
+        packId: String,
+        rowId: Long,
+        make: suspend (StickerEntity, File) -> Pair<SoundConvertResult, StickerSound?>,
+    ): SoundConvertResult = withContext(Dispatchers.IO) {
+        fun saveFailed() =
+            SoundConvertResult.Failed(appContext.getString(R.string.sticker_editor_save_failed))
+
+        finalizeLastPackEdit(packId)
+        val initialPack = packDao.getPack(packId) ?: return@withContext saveFailed()
+        val initialSticker = stickerDao.findByRowIdInPack(packId, rowId)
+            ?: return@withContext saveFailed()
+        val packDir = File(appContext.filesDir, "packs/$packId")
+        val output = soundFile(packDir, "$rowId-${UUID.randomUUID().toString().replace("-", "")}")
+        var committed = false
+        try {
+            val (result, sound) = make(initialSticker, output)
+            if (result is SoundConvertResult.Failed) return@withContext result
+            withContext(NonCancellable) {
+                committed = database.withTransaction {
+                    val currentPack = packDao.getPack(packId) ?: return@withTransaction false
+                    val currentSticker = stickerDao.findByRowIdInPack(packId, rowId)
+                    if (currentPack.imageDataVersion != initialPack.imageDataVersion ||
+                        currentSticker != initialSticker
+                    ) {
+                        return@withTransaction false
+                    }
+                    if (sound == null && initialSticker.soundPath == null) return@withTransaction true
+                    stickerDao.upsert(
+                        initialSticker.copy(
+                            soundPath = sound?.path,
+                            soundSource = sound?.source?.name,
+                            soundLabel = sound?.label,
+                        ),
+                    )
+                    packDao.upsert(currentPack.bumpSoundRevision())
+                    true
+                }
+                if (committed) deleteOwnedPackFiles(packDir, listOfNotNull(initialSticker.soundPath))
+            }
+            if (committed) result else saveFailed()
+        } finally {
+            if (!committed) output.delete()
+        }
     }
 
     /** Applies one complete drag result. Hidden failed rows stay behind the
@@ -724,6 +863,7 @@ class StickerPackRepository(private val appContext: Context) {
                     pending.deletedSticker.originalFilePath,
                     pending.deletedSticker.convertedWhatsappPath,
                     pending.deletedSticker.convertedTelegramPath,
+                    pending.deletedSticker.soundPath,
                 ),
             )
         }
@@ -1126,10 +1266,12 @@ class StickerPackRepository(private val appContext: Context) {
                     }
                     if (currentAssets != expectedAssets) return@withTransaction false
 
+                    val sounds = carriedSounds(currentRows)
                     stickerDao.deleteForPack(packId)
                     val newRowIds = mutableMapOf<String, Long>()
                     for ((position, item) in converted.withIndex()) {
                         val downloadedItem = item.downloaded
+                        val sound = sounds[downloadedItem.dto.stableId] ?: sounds[downloadedItem.dto.id]
                         val rowId = stickerDao.upsert(
                             StickerEntity(
                                 packId = packId,
@@ -1145,6 +1287,9 @@ class StickerPackRepository(private val appContext: Context) {
                                 convertedTelegramPath = null,
                                 conversionStatus = if (item.warning == null) "Done" else "DoneWithWarning",
                                 conversionError = item.warning,
+                                soundPath = sound?.path,
+                                soundSource = sound?.source?.name,
+                                soundLabel = sound?.label,
                             ),
                         )
                         newRowIds[SourceSignature.identityOf(downloadedItem.dto)] = rowId
@@ -2826,13 +2971,37 @@ class StickerPackRepository(private val appContext: Context) {
     ): Boolean {
         val authority = WhatsAppContract.authorityFor(appContext)
         return when (WhatsAppWhitelistChecker.isWhitelisted(appContext, authority, packId, business)) {
-            true -> acknowledgeWhitelistedWhatsappInstall(packId, expectedRevision)
+            true -> {
+                recordWithheldSounds(packId, WhatsAppContract.packageFor(business))
+                acknowledgeWhitelistedWhatsappInstall(packId, expectedRevision)
+            }
             false, null -> {
                 // A canceled/unknown result for the launched target says
                 // nothing about the other WhatsApp client. Recompute combined
                 // passive presence instead of erasing it.
                 refreshWhatsappAdded(packId)
                 false
+            }
+        }
+    }
+
+    internal suspend fun recordWithheldSounds(packId: String, clientPackage: String) {
+        val hasSounds = stickerDao.getStickersOnce(packId).any { it.soundPath != null }
+        val withheld = hasSounds && !playsSounds(clientPackage)
+        packDao.setSoundsWithheldFrom(packId, clientPackage.takeIf { withheld })
+    }
+
+    /** Marks packs for refresh once the client that got them without their
+     * sounds can play them. The content has not changed, but what that client
+     * would now be served has, and it only looks again at a new revision. */
+    suspend fun offerWithheldSounds() = withContext(Dispatchers.IO) {
+        for (candidate in packDao.getPacksWithWithheldSounds()) {
+            if (candidate.soundsWithheldFrom?.let(playsSounds) != true) continue
+            database.withTransaction {
+                val pack = packDao.getPack(candidate.id) ?: return@withTransaction
+                val hasSounds = stickerDao.getStickersOnce(pack.id).any { it.soundPath != null }
+                val current = if (hasSounds) pack.bumpSoundRevision() else pack
+                packDao.upsert(current.copy(soundsWithheldFrom = null))
             }
         }
     }
@@ -2870,12 +3039,18 @@ class StickerPackRepository(private val appContext: Context) {
      * serves, including skipping stickers with no converted file: those are
      * not offered to WhatsApp either, so counting them would check a pack that
      * is not the one being added. */
-    suspend fun whatsappViolations(packId: String): List<PackViolation> = withContext(Dispatchers.IO) {
+    suspend fun whatsappViolations(
+        packId: String,
+        business: Boolean = false,
+    ): List<PackViolation> = withContext(Dispatchers.IO) {
         val pack = packDao.getPack(packId)
             ?: return@withContext listOf(PackViolation.FieldBlank(com.royna.stickersftw.conversion.PackField.IDENTIFIER))
         val stickers = stickerDao.getStickersOnce(packId)
             .sortedBy { it.position }
             .filter { it.convertedWhatsappPath != null }
+        // Sounds are only offered to a client that takes them, and a problem
+        // with something it never sees is not a reason to stop.
+        val withSounds = playsSounds(WhatsAppContract.packageFor(business))
 
         WhatsappPackValidator.validate(
             PackToCheck(
@@ -2898,6 +3073,13 @@ class StickerPackRepository(private val appContext: Context) {
                         // it rejects -- so counting with it reported zero
                         // emoji on packs WhatsApp had already accepted.
                         emojiCount = sticker.emojis.split(',').count { it.isNotBlank() },
+                        // The provider leaves out a sound whose file is gone.
+                        sound = sticker.soundPath
+                            ?.takeIf { withSounds }
+                            ?.let(::File)
+                            ?.takeIf(File::isFile)
+                            ?.let { OpusSoundProbe.read(it)?.let(SoundToCheck::Readable) ?: SoundToCheck.Unreadable }
+                            ?: SoundToCheck.None,
                     )
                 },
             ),
@@ -2909,7 +3091,7 @@ class StickerPackRepository(private val appContext: Context) {
             authority = WhatsAppContract.authorityFor(appContext),
             packId = packId,
             packTitle = packTitle,
-            targetPackage = if (business) "com.whatsapp.w4b" else "com.whatsapp",
+            targetPackage = WhatsAppContract.packageFor(business),
         )
 
     // ---- Internal helpers ---------------------------------------------------
@@ -3076,6 +3258,7 @@ class StickerPackRepository(private val appContext: Context) {
         val source: StickerEntity,
         val originalPath: String?,
         val whatsappPath: String?,
+        val soundPath: String?,
     )
 
     private data class CommittedVisualEdit(
@@ -3144,6 +3327,35 @@ class StickerPackRepository(private val appContext: Context) {
             },
         )
     }
+
+    /** A sound only ever reaches WhatsApp. A Telegram set that matched the
+     * pack still does, and calling it out of date would ask the user to
+     * publish a new one with nothing different in it. */
+    private fun PackEntity.bumpSoundRevision(): PackEntity =
+        bumpRevision(restoring = syncSnapshot().copy(whatsappWasCurrent = false))
+
+    private fun StickerEntity.sound(): StickerSound? {
+        val path = soundPath ?: return null
+        val source = StickerSoundSource.entries.firstOrNull { it.name == soundSource }
+            ?: StickerSoundSource.File
+        return StickerSound(path, source, soundLabel)
+    }
+
+    /** Sounds by the Telegram identity of the sticker they belong to, under
+     * both the stable id and the download locator older rows only have. The
+     * files stay where they are: a re-import keeps the pack's directory. */
+    private fun carriedSounds(rows: List<StickerEntity>): Map<String, StickerSound> = buildMap {
+        for (row in rows) {
+            val sound = row.sound() ?: continue
+            row.remoteId?.let { put(it, sound) }
+            row.remoteStableId?.let { put(it, sound) }
+        }
+    }
+
+    private fun soundFile(packDir: File, name: String) = File(
+        packDir,
+        "${StickerContentProvider.SOUND_DIRECTORY}/$name${StickerContentProvider.SOUND_EXTENSION}",
+    )
 
     private fun StickerEntity.mediaType(): StickerMediaType {
         if (isVideo) return StickerMediaType.Video

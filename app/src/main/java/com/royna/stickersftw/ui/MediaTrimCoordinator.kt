@@ -70,20 +70,34 @@ class MediaTrimCoordinator(private val context: Context) {
     private val preparationGeneration = MediaPreparationGeneration()
 
     /** Starts the edit flow and calls [onReady] once every requested trim and
-     * crop decision has been made. */
+     * crop decision has been made.
+     *
+     * Videos longer than [maxVideoSidePx] on either side are left out and
+     * counted to [onVideosTooLarge]; the rest of the batch goes on without
+     * them. Null accepts any size, for media that is already in a pack. */
     suspend fun begin(
         picked: List<PickedMediaItem>,
+        maxVideoSidePx: Int? = null,
+        onVideosTooLarge: (count: Int) -> Unit = {},
         onReady: (List<PickedMediaItem>) -> Unit,
     ): Boolean {
         val generation = preparationGeneration.next()
         // A new picker/share result supersedes any trim flow that was still
         // open. It also makes a preview already decoding for that flow stale.
         clear(invalidatePreparation = false)
+        val accepted = if (maxVideoSidePx == null) {
+            picked
+        } else {
+            withContext(Dispatchers.IO) { picked.filterNot { it.isVideoOver(maxVideoSidePx) } }
+        }
+        if (!preparationGeneration.isCurrent(generation)) return false
+        if (accepted.size < picked.size) onVideosTooLarge(picked.size - accepted.size)
+        if (accepted.isEmpty()) return false
         val createdFiles = Collections.synchronizedList(mutableListOf<File>())
         var coordinatorOwnsFiles = false
         try {
             val materialised = withContext(Dispatchers.IO) {
-                picked.map { item ->
+                accepted.map { item ->
                     materialise(item).also { result ->
                         result.createdFile?.let(createdFiles::add)
                     }
@@ -340,6 +354,12 @@ class MediaTrimCoordinator(private val context: Context) {
             MaterialisedMedia(item)
         }
     }
+
+    /** A clip that will not say how large it is passes. Conversion has its
+     * own answer for one it cannot read. */
+    private fun PickedMediaItem.isVideoOver(maxSidePx: Int): Boolean =
+        kind == PickedMediaKind.Video &&
+            (VideoStickerConverter.longestSideOf(context, Uri.parse(uri)) ?: 0) > maxSidePx
 
     private fun fileOf(item: PickedMediaItem): File? =
         Uri.parse(item.uri).path?.let(::File)?.takeIf { it.exists() }

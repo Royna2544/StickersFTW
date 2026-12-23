@@ -67,6 +67,9 @@ data class InstalledAppsState(
     val telegramClient: TelegramClientInfo? = null,
     val whatsappInstalled: Boolean = false,
     val whatsappBusinessInstalled: Boolean = false,
+    /** The installed version is new enough to be given sticker sounds. */
+    val whatsappPlaysSounds: Boolean = false,
+    val whatsappBusinessPlaysSounds: Boolean = false,
 ) {
     val telegramInstalled: Boolean get() = telegramClient != null
 }
@@ -217,6 +220,21 @@ data class StickerPack(
     fun displayAuthor(you: String): String = if (origin == PackOrigin.Created) you else author
 }
 
+/** Where a sticker's sound was taken from. Stored by name. */
+enum class StickerSoundSource {
+    /** An audio file the user picked. Stays put when the artwork changes. */
+    File,
+    /** The sticker's own video, over the same range as its frames. */
+    Clip,
+}
+
+/** A sticker's encoded sound, or the absence of one as a null. */
+data class StickerSound(
+    val path: String,
+    val source: StickerSoundSource,
+    val label: String? = null,
+)
+
 /** One stable, editable entry in a pack's full sticker grid. File paths stay
  * presentation-only; mutations address [rowId] so a versioned output swap
  * cannot make an action target the wrong sticker. */
@@ -229,6 +247,7 @@ data class StickerGridItem(
     val isTray: Boolean,
     /** TGS/Lottie sources cannot use the bitmap crop/range editor. */
     val canEditVisual: Boolean,
+    val sound: StickerSound? = null,
 )
 
 /** Shared progress shape for both the fetch-and-convert flow

@@ -1,5 +1,6 @@
 package com.royna.stickersftw.conversion
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.media.Image
@@ -7,6 +8,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
 import android.util.Log
 import com.royna.stickersftw.model.MediaCrop
 import java.io.File
@@ -146,6 +148,24 @@ object VideoStickerConverter {
                 ?.getLong(MediaFormat.KEY_DURATION)
                 ?.let { it / 1000 }
                 ?.takeIf { it > 0 }
+        } catch (_: Exception) {
+            null
+        } finally {
+            extractor.release()
+        }
+    }
+
+    /** The longer side of a clip in pixels, or null when it will not say.
+     * Takes a URI so a clip can be turned away before it is copied: the ones
+     * this is for run to gigabytes. */
+    fun longestSideOf(context: Context, uri: Uri): Int? {
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(context, uri, null)
+            (0 until extractor.trackCount)
+                .map { extractor.getTrackFormat(it) }
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?.let { maxOf(it.getInteger(MediaFormat.KEY_WIDTH), it.getInteger(MediaFormat.KEY_HEIGHT)) }
         } catch (_: Exception) {
             null
         } finally {
@@ -473,6 +493,13 @@ object VideoStickerConverter {
             // same unexplained "could not decode any usable frames", with
             // nothing in the log to say which sticker or why.
             Log.w(TAG, "extractor path failed on ${videoFile.name}", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            // Frames are converted at the source size, so a clip picked before
+            // there was a limit on that, or one whose header understates it,
+            // can still ask for more than the heap has. Losing that sticker is
+            // better than losing the process and the rest of the pack with it.
+            Log.w(TAG, "ran out of memory decoding ${videoFile.name}", e)
             null
         } finally {
             releaseQuietly(codec)
