@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -33,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -178,10 +181,26 @@ fun MyPacksScreen(
             .padding(contentPadding)
             .padding(horizontal = 22.dp),
     ) {
-        PageHeader(
-            title = stringResource(R.string.my_packs_title),
-            modifier = Modifier.padding(top = 22.dp, bottom = 18.dp),
-        )
+        Row(
+            modifier = Modifier.padding(top = 18.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PageHeader(
+                title = stringResource(R.string.my_packs_title),
+                modifier = Modifier.weight(1f),
+            )
+            // Same action as pulling the list down, whose own indicator is
+            // what shows that the refresh is running.
+            IconButton(
+                onClick = onRefresh,
+                enabled = !isRefreshing,
+                // The touch target is wider than the icon. Shifting by the
+                // difference lines the icon up with the search field below.
+                modifier = Modifier.offset(x = 12.dp),
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.cd_refresh_packs))
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },

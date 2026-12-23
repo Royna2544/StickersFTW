@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -210,7 +211,31 @@ class PackFreshnessUiTest {
         composeRule.onAllNodesWithText(context.getString(R.string.pack_custom_tag)).assertCountEquals(0)
     }
 
-    private fun showMyPacks(item: StickerPack) {
+    @Test
+    fun refreshButtonRunsTheListRefreshOnce() {
+        var refreshes = 0
+        var refreshing by mutableStateOf(false)
+        showMyPacks(
+            pack(),
+            isRefreshing = { refreshing },
+            onRefresh = {
+                refreshes += 1
+                refreshing = true
+            },
+        )
+
+        val button = composeRule.onNodeWithContentDescription(context.getString(R.string.cd_refresh_packs))
+        button.performClick()
+
+        button.assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(1, refreshes) }
+    }
+
+    private fun showMyPacks(
+        item: StickerPack,
+        isRefreshing: () -> Boolean = { false },
+        onRefresh: () -> Unit = {},
+    ) {
         composeRule.setContent {
             MaterialTheme {
                 MyPacksScreen(
@@ -218,8 +243,8 @@ class PackFreshnessUiTest {
                     onOpenPack = {},
                     onTogglePinned = {},
                     onDeletePack = {},
-                    isRefreshing = false,
-                    onRefresh = {},
+                    isRefreshing = isRefreshing(),
+                    onRefresh = onRefresh,
                     onRequestUpdate = {},
                     onDisableUpdates = {},
                     contentPadding = PaddingValues(),
