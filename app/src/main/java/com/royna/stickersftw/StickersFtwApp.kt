@@ -7,15 +7,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.plus
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Inventory2
@@ -26,9 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +71,6 @@ import com.royna.stickersftw.ui.components.MixedPackChoiceDialog
 import com.royna.stickersftw.ui.components.ReimportUpdatedPackDialog
 import com.royna.stickersftw.ui.components.RemixPackDialog
 import com.royna.stickersftw.ui.components.isTwoPaneLayout
-import com.royna.stickersftw.ui.components.isWideLayout
 import com.royna.stickersftw.ui.screens.ConversionScreen
 import com.royna.stickersftw.ui.screens.ConvertScreen
 import com.royna.stickersftw.ui.screens.CropMediaScreen
@@ -142,8 +133,6 @@ private data class MutationReplay(
     val target: EditablePackTarget,
     val succeeded: Boolean,
 )
-
-private val NAVIGATION_RAIL_WIDTH = 80.dp
 
 /** Where My Packs keeps the pack open beside its list. On the back stack entry,
  * so it survives folding and is gone once My Packs is left. */
@@ -237,7 +226,6 @@ fun StickersFtwApp(
     val busyMessage by viewModel.busyMessage.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val isWide = isWideLayout()
     val isTwoPane = isTwoPaneLayout()
     val packsPaneId by remember(backStackEntry) {
         backStackEntry?.takeIf { it.destination.route == Routes.Packs }?.openPackId() ?: MutableStateFlow(null)
@@ -644,7 +632,7 @@ fun StickersFtwApp(
             if (showActionFab && !(isTwoPane && currentRoute == Routes.Packs)) actionFab(Modifier)
         },
         bottomBar = {
-            if (showMainNavigation && !isWide) {
+            if (showMainNavigation) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     mainDestinations.forEach { destination ->
                         val selected = currentRoute == destination.route
@@ -679,14 +667,6 @@ fun StickersFtwApp(
         },
     ) { scaffoldPadding ->
         val layoutDirection = LocalLayoutDirection.current
-        // The rail's room comes out of the main screens' padding, like the
-        // bottom bar's, and not out of the NavHost. That way a screen does
-        // not resize while it fades out to one without navigation.
-        val mainPadding = if (isWide) {
-            scaffoldPadding + PaddingValues(start = NAVIGATION_RAIL_WIDTH)
-        } else {
-            scaffoldPadding
-        }
         NavHost(
             navController = navController,
             startDestination = Routes.Convert,
@@ -701,7 +681,7 @@ fun StickersFtwApp(
                     onCheckServerConnection = viewModel::checkServerConnection,
                     onOpenPack = { navController.navigate(Routes.detail(it)) },
                     onSeeAll = { navController.navigate(Routes.Packs) },
-                    contentPadding = mainPadding,
+                    contentPadding = scaffoldPadding,
                 )
             }
             composable(Routes.Packs) { entry ->
@@ -713,6 +693,7 @@ fun StickersFtwApp(
                 ListDetailPanes(
                     isDetailOpen = openPackId != null,
                     onCloseDetail = { openBeside(null) },
+                    bottomBarPadding = scaffoldPadding.calculateBottomPadding(),
                     list = {
                         MyPacksScreen(
                             packs = packs,
@@ -729,14 +710,15 @@ fun StickersFtwApp(
                             onDisableUpdates = viewModel::disableUpdatesForPack,
                             contentPadding = if (isTwoPane) {
                                 PaddingValues(
-                                    start = mainPadding.calculateStartPadding(layoutDirection),
-                                    top = mainPadding.calculateTopPadding(),
-                                    bottom = mainPadding.calculateBottomPadding(),
+                                    start = scaffoldPadding.calculateStartPadding(layoutDirection),
+                                    top = scaffoldPadding.calculateTopPadding(),
+                                    bottom = scaffoldPadding.calculateBottomPadding(),
                                 )
                             } else {
-                                mainPadding
+                                scaffoldPadding
                             },
-                            horizontalPadding = if (isTwoPane) 8.dp else 22.dp,
+                            // The open pack has a margin of its own.
+                            endPadding = if (isTwoPane) 6.dp else 22.dp,
                             openPackId = openPackId.takeIf { isTwoPane },
                             activeConversion = conversion,
                             onResumeConversion = { navController.navigate(Routes.conversion(it)) },
@@ -745,7 +727,7 @@ fun StickersFtwApp(
                             actionFab(
                                 Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(end = 8.dp, bottom = mainPadding.calculateBottomPadding() + 16.dp),
+                                    .padding(end = 6.dp, bottom = scaffoldPadding.calculateBottomPadding() + 16.dp),
                             )
                         }
                     },
@@ -789,7 +771,7 @@ fun StickersFtwApp(
                     onSetTelegramUserId = viewModel::setTelegramUserId,
                     onSetUpdateChecksEnabled = viewModel::setUpdateChecksEnabled,
                     onSetPingTestsEnabled = viewModel::setPingTestsEnabled,
-                    contentPadding = mainPadding,
+                    contentPadding = scaffoldPadding,
                 )
             }
             composable(Routes.Import) {
@@ -1133,37 +1115,6 @@ fun StickersFtwApp(
                         pack?.let { viewModel.runInBackground(it.id, it.title) }
                     },
                 )
-            }
-        }
-        if (showMainNavigation && isWide) {
-            // Scaffold puts its content at the left edge, so the Box is what
-            // keeps the rail at the start in a right-to-left layout.
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
-                NavigationRail(
-                    modifier = Modifier.width(mainPadding.calculateStartPadding(layoutDirection)),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ) {
-                    // Centred, within reach of a thumb on a device held open.
-                    Spacer(Modifier.weight(1f))
-                    mainDestinations.forEach { destination ->
-                        NavigationRailItem(
-                            selected = currentRoute == destination.route,
-                            onClick = { navController.navigateToMainDestination(destination.route) },
-                            icon = {
-                                Icon(destination.icon, contentDescription = stringResource(destination.labelRes))
-                            },
-                            label = { Text(stringResource(destination.labelRes)) },
-                            // Same reason as the bottom bar's.
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            ),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
             }
         }
     }

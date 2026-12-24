@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -49,7 +50,7 @@ private val READABLE_WIDTH = 600.dp
 private val POPUP_WIDTH = 640.dp
 
 /** The narrowest an open pack still reads well beside the list. */
-private val MIN_LIST_PANE_WIDTH = 350.dp
+private val MIN_LIST_PANE_WIDTH = 320.dp
 private val MAX_LIST_PANE_WIDTH = 480.dp
 private val MIN_DETAIL_PANE_WIDTH = 330.dp
 
@@ -113,6 +114,9 @@ fun AdaptivePanes(
 fun ListDetailPanes(
     isDetailOpen: Boolean,
     onCloseDetail: () -> Unit,
+    /** Height of the bar along the bottom of both panes. Kept clear for the
+     * detail here; the list is expected to pad itself. */
+    bottomBarPadding: Dp,
     list: @Composable BoxScope.() -> Unit,
     detail: @Composable () -> Unit,
 ) {
@@ -138,10 +142,13 @@ fun ListDetailPanes(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    // The list is between this pane and the start edge.
                     .then(
                         if (isTwoPane) {
-                            Modifier.consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+                            Modifier
+                                .padding(bottom = bottomBarPadding)
+                                .consumeWindowInsets(PaddingValues(bottom = bottomBarPadding))
+                                // The list is between this pane and the start edge.
+                                .consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Start))
                         } else {
                             Modifier
                         },

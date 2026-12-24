@@ -90,7 +90,7 @@ fun MyPacksScreen(
     onResumeConversion: (String) -> Unit = {},
     /** The pack shown beside the list, when there is room for one. */
     openPackId: String? = null,
-    horizontalPadding: Dp = 22.dp,
+    endPadding: Dp = 22.dp,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var activeFilters by rememberSaveable(stateSaver = PackFilterSetSaver) {
@@ -184,7 +184,7 @@ fun MyPacksScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .padding(horizontal = horizontalPadding),
+            .padding(start = 22.dp, end = endPadding),
     ) {
         Row(
             modifier = Modifier.padding(top = 18.dp, bottom = 14.dp),
