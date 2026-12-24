@@ -46,6 +46,7 @@ import com.royna.stickersftw.R
 import com.royna.stickersftw.model.ConversionUiState
 import com.royna.stickersftw.model.StickerPack
 import com.royna.stickersftw.ui.components.AddToWhatsAppButton
+import com.royna.stickersftw.ui.components.readableWidth
 import kotlinx.coroutines.delay
 
 /** m:ss -- these run into minutes for a video pack, and an hours component
@@ -91,6 +92,7 @@ fun ConversionScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .readableWidth()
                 .padding(22.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,

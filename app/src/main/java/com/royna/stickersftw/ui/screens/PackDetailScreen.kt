@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import com.royna.stickersftw.conversion.SizeBudget
 import com.royna.stickersftw.model.PickedMediaItem
 import com.royna.stickersftw.model.PickedMediaKind
+import com.royna.stickersftw.ui.components.AdaptivePanes
 import com.royna.stickersftw.ui.components.AddStickerSource
 import com.royna.stickersftw.ui.components.AddStickerSourceSheet
 import androidx.compose.material3.IconButton
@@ -190,144 +191,144 @@ fun PackDetailScreen(
             return@Scaffold
         }
 
-        Column(
+        AdaptivePanes(
+            spacing = 18.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            PackHeroCard(pack)
-
-            if (pack.needsReconversion) {
-                OutlinedButton(
-                    onClick = { onReconvert(pack.id) },
-                    enabled = !reconversionCheckInProgress,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (reconversionCheckInProgress) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.size(8.dp))
-                        Text(stringResource(R.string.reconversion_checking_telegram))
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text(stringResource(R.string.action_reconvert_pack))
-                    }
-                }
-            }
-
-            Text(stringResource(R.string.pack_detail_preview), style = MaterialTheme.typography.titleLarge)
-            if (pack.previewStickerPaths.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.pack_detail_no_stickers),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                StickerPreviewGrid(pack.previewStickerPaths)
-                OutlinedButton(
-                    onClick = { onViewAllStickers(pack.id) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.GridView, contentDescription = null)
-                    Text(stringResource(R.string.action_view_all_stickers))
-                }
-            }
-
-            if (pack.status == PackStatus.Ready) {
-                OutlinedButton(
-                    onClick = { showAddSourceSheet = true },
-                    enabled = remaining > 0,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null)
-                    Text(stringResource(R.string.action_add_stickers))
-                }
-                if (remaining == 0) {
-                    Text(
-                        text = stringResource(R.string.pack_detail_full),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (pack.status == PackStatus.Ready) {
-                when (pack.whatsappFreshness) {
-                    WhatsappFreshnessState.NotAdded,
-                    WhatsappFreshnessState.NeedsRefresh -> AddToWhatsAppButton(
-                        enabled = true,
-                        whatsappAvailable = whatsappAvailable,
-                        expectedRevision = pack.imageDataVersion,
-                        business = whatsappBusiness,
-                        onBuildIntent = onBuildWhatsappIntent,
-                        onResult = onWhatsappResult,
-                        modifier = Modifier.fillMaxWidth(),
-                        labelRes = if (pack.whatsappFreshness == WhatsappFreshnessState.NeedsRefresh) {
-                            R.string.action_refresh_whatsapp_pack
-                        } else {
-                            R.string.action_add_to_whatsapp
-                        },
-                    )
-                    WhatsappFreshnessState.Current -> Unit
-                }
-            }
-
-            val telegramFreshness = pack.telegramFreshness
-            if (pack.origin == PackOrigin.Created) {
-                when (telegramFreshness) {
-                    TelegramFreshnessState.NotPushed,
-                    TelegramFreshnessState.Partial -> androidx.compose.material3.Button(
-                        onClick = { onPushToTelegram(pack.id) },
+            first = { PackHeroCard(pack) },
+            second = {
+                if (pack.needsReconversion) {
+                    OutlinedButton(
+                        onClick = { onReconvert(pack.id) },
+                        enabled = !reconversionCheckInProgress,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
+                        if (reconversionCheckInProgress) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            Text(stringResource(R.string.reconversion_checking_telegram))
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null)
+                            Spacer(Modifier.size(8.dp))
+                            Text(stringResource(R.string.action_reconvert_pack))
+                        }
+                    }
+                }
+
+                Text(stringResource(R.string.pack_detail_preview), style = MaterialTheme.typography.titleLarge)
+                if (pack.previewStickerPaths.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.pack_detail_no_stickers),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    StickerPreviewGrid(pack.previewStickerPaths)
+                    OutlinedButton(
+                        onClick = { onViewAllStickers(pack.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.GridView, contentDescription = null)
+                        Text(stringResource(R.string.action_view_all_stickers))
+                    }
+                }
+
+                if (pack.status == PackStatus.Ready) {
+                    OutlinedButton(
+                        onClick = { showAddSourceSheet = true },
+                        enabled = remaining > 0,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null)
+                        Text(stringResource(R.string.action_add_stickers))
+                    }
+                    if (remaining == 0) {
                         Text(
-                            stringResource(
-                                if (telegramFreshness == TelegramFreshnessState.Partial) {
-                                    R.string.action_finish_push_to_telegram
-                                } else {
-                                    R.string.action_push_to_telegram
-                                },
-                            ),
+                            text = stringResource(R.string.pack_detail_full),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    // This release reports drift but deliberately offers no
-                    // push/update action for an existing Telegram set.
-                    TelegramFreshnessState.Current,
-                    TelegramFreshnessState.OutOfDate -> Unit
                 }
-            }
 
-            OutlinedButton(
-                onClick = { onDelete(pack.id) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.Delete, contentDescription = null)
-                Text(stringResource(R.string.action_delete_local_pack))
-            }
+                if (pack.status == PackStatus.Ready) {
+                    when (pack.whatsappFreshness) {
+                        WhatsappFreshnessState.NotAdded,
+                        WhatsappFreshnessState.NeedsRefresh -> AddToWhatsAppButton(
+                            enabled = true,
+                            whatsappAvailable = whatsappAvailable,
+                            expectedRevision = pack.imageDataVersion,
+                            business = whatsappBusiness,
+                            onBuildIntent = onBuildWhatsappIntent,
+                            onResult = onWhatsappResult,
+                            modifier = Modifier.fillMaxWidth(),
+                            labelRes = if (pack.whatsappFreshness == WhatsappFreshnessState.NeedsRefresh) {
+                                R.string.action_refresh_whatsapp_pack
+                            } else {
+                                R.string.action_add_to_whatsapp
+                            },
+                        )
+                        WhatsappFreshnessState.Current -> Unit
+                    }
+                }
 
-            if (pack.origin == PackOrigin.Created && telegramFreshness != TelegramFreshnessState.NotPushed) {
+                val telegramFreshness = pack.telegramFreshness
+                if (pack.origin == PackOrigin.Created) {
+                    when (telegramFreshness) {
+                        TelegramFreshnessState.NotPushed,
+                        TelegramFreshnessState.Partial -> androidx.compose.material3.Button(
+                            onClick = { onPushToTelegram(pack.id) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
+                            Text(
+                                stringResource(
+                                    if (telegramFreshness == TelegramFreshnessState.Partial) {
+                                        R.string.action_finish_push_to_telegram
+                                    } else {
+                                        R.string.action_push_to_telegram
+                                    },
+                                ),
+                            )
+                        }
+                        // This release reports drift but deliberately offers no
+                        // push/update action for an existing Telegram set.
+                        TelegramFreshnessState.Current,
+                        TelegramFreshnessState.OutOfDate -> Unit
+                    }
+                }
+
                 OutlinedButton(
-                    onClick = { showDeleteTelegramConfirm = true },
-                    enabled = !deletingFromTelegram,
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
-                    ),
+                    onClick = { onDelete(pack.id) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.Delete, contentDescription = null)
-                    Text(stringResource(R.string.action_delete_from_telegram_and_local))
+                    Text(stringResource(R.string.action_delete_local_pack))
                 }
-            }
-            // Keeps the last button off the bottom edge now that the column
-            // scrolls rather than being clipped to one screen.
-            Spacer(Modifier.height(4.dp))
-        }
+
+                if (pack.origin == PackOrigin.Created && telegramFreshness != TelegramFreshnessState.NotPushed) {
+                    OutlinedButton(
+                        onClick = { showDeleteTelegramConfirm = true },
+                        enabled = !deletingFromTelegram,
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = null)
+                        Text(stringResource(R.string.action_delete_from_telegram_and_local))
+                    }
+                }
+                // Keeps the last button off the bottom edge now that the column
+                // scrolls rather than being clipped to one screen.
+                Spacer(Modifier.height(4.dp))
+            },
+        )
     }
 
     if (showDeleteTelegramConfirm && pack != null) {

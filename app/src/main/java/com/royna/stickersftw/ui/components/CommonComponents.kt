@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -231,30 +234,57 @@ fun ServiceStatusPanel(
         ),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        StatusRow(
-            icon = Icons.Rounded.Cloud,
-            title = stringResource(R.string.status_server_title),
-            detail = serverUrl.removePrefix("http://").removePrefix("https://"),
-            status = serverStatusLabel,
-            statusColor = serverStatusColor,
-            onClick = onRetryServerCheck,
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-        StatusRow(
-            icon = Icons.AutoMirrored.Rounded.Send,
-            title = stringResource(R.string.status_telegram_title),
-            detail = telegramClient.detailLabel(),
-            status = telegramClient.statusLabel(),
-            statusColor = if (telegramClient != null) TelegramBlue else MaterialTheme.colorScheme.outline,
-        )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-        StatusRow(
-            icon = Icons.Rounded.Workspaces,
-            title = stringResource(R.string.status_whatsapp_title),
-            detail = stringResource(if (whatsappInstalled) R.string.status_installed else R.string.status_not_installed),
-            status = stringResource(if (whatsappInstalled) R.string.status_ok else R.string.status_dash),
-            statusColor = if (whatsappInstalled) WhatsAppGreen else MaterialTheme.colorScheme.error,
-        )
+        val isWide = isWideLayout()
+        val dividerColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+        val server: @Composable (Modifier) -> Unit = { itemModifier ->
+            StatusRow(
+                icon = Icons.Rounded.Cloud,
+                title = stringResource(R.string.status_server_title),
+                detail = serverUrl.removePrefix("http://").removePrefix("https://"),
+                status = serverStatusLabel,
+                statusColor = serverStatusColor,
+                isWide = isWide,
+                modifier = itemModifier,
+                onClick = onRetryServerCheck,
+            )
+        }
+        val telegram: @Composable (Modifier) -> Unit = { itemModifier ->
+            StatusRow(
+                icon = Icons.AutoMirrored.Rounded.Send,
+                title = stringResource(R.string.status_telegram_title),
+                detail = telegramClient.detailLabel(),
+                status = telegramClient.statusLabel(),
+                statusColor = if (telegramClient != null) TelegramBlue else MaterialTheme.colorScheme.outline,
+                isWide = isWide,
+                modifier = itemModifier,
+            )
+        }
+        val whatsapp: @Composable (Modifier) -> Unit = { itemModifier ->
+            StatusRow(
+                icon = Icons.Rounded.Workspaces,
+                title = stringResource(R.string.status_whatsapp_title),
+                detail = stringResource(if (whatsappInstalled) R.string.status_installed else R.string.status_not_installed),
+                status = stringResource(if (whatsappInstalled) R.string.status_ok else R.string.status_dash),
+                statusColor = if (whatsappInstalled) WhatsAppGreen else MaterialTheme.colorScheme.error,
+                isWide = isWide,
+                modifier = itemModifier,
+            )
+        }
+        if (isWide) {
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                server(Modifier.weight(1f).fillMaxHeight())
+                VerticalDivider(color = dividerColor)
+                telegram(Modifier.weight(1f).fillMaxHeight())
+                VerticalDivider(color = dividerColor)
+                whatsapp(Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            server(Modifier.fillMaxWidth())
+            HorizontalDivider(color = dividerColor)
+            telegram(Modifier.fillMaxWidth())
+            HorizontalDivider(color = dividerColor)
+            whatsapp(Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -265,30 +295,28 @@ private fun StatusRow(
     detail: String,
     status: String,
     statusColor: Color,
+    isWide: Boolean,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val rowModifier = modifier
+        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+        .padding(horizontal = 18.dp, vertical = 16.dp)
+    val titleIcon: @Composable () -> Unit = {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.width(102.dp),
-        )
+    }
+    val detailText: @Composable (Modifier) -> Unit = { textModifier ->
         Text(
             text = detail,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
+            modifier = textModifier,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+    val statusChip: @Composable () -> Unit = {
         Surface(
             color = statusColor.copy(alpha = 0.10f),
             contentColor = statusColor,
@@ -299,6 +327,29 @@ private fun StatusRow(
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
             )
+        }
+    }
+    if (isWide) {
+        // A third of the panel is too narrow for the title and the longest
+        // status on one line.
+        Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                titleIcon()
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+            }
+            detailText(Modifier)
+            statusChip()
+        }
+    } else {
+        Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
+            titleIcon()
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.width(102.dp),
+            )
+            detailText(Modifier.weight(1f))
+            statusChip()
         }
     }
 }

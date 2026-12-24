@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -286,7 +289,9 @@ fun MyPacksScreen(
                 .weight(1f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
+                LazyVerticalGrid(
+                    // One column on a phone, two on an unfolded screen.
+                    columns = GridCells.Adaptive(minSize = 280.dp),
                     modifier = Modifier.fillMaxWidth(),
                     // The Scaffold's FAB floats over this list and its inset
                     // is not part of the content padding handed down, so the
@@ -296,6 +301,7 @@ fun MyPacksScreen(
                     // be tapped at all.
                     contentPadding = PaddingValues(top = 14.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(rows, key = { it.key }) { row ->
                         when (row) {
