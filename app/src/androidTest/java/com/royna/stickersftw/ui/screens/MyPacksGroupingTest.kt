@@ -2,13 +2,17 @@ package com.royna.stickersftw.ui.screens
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -62,6 +66,16 @@ class MyPacksGroupingTest {
     private val resumed = mutableListOf<String>()
     private val pinChanges = mutableListOf<String>()
     private val updates = mutableListOf<String>()
+
+    @Test
+    fun onlyTheCardOfTheOpenPackIsMarked() {
+        val other = first.copy(id = "other", title = "Other pack", telegramSetName = "other", importPartIndex = 0, sourcePartIndex = null)
+        // The open pack is a part, so its group's card is the one to mark.
+        showPacks(packs = listOf(second, first, other), openPackId = second.id)
+
+        composeRule.onNode(isSelected()).assertTextContains(sourceTitle)
+        composeRule.onNodeWithText("Other pack").assert(!isSelectable())
+    }
 
     @Test
     fun differentlyCasedSetNamesShareOneCardAndSelectionOpensTheSavedPart() {
@@ -187,6 +201,7 @@ class MyPacksGroupingTest {
     private fun showPacks(
         active: ConversionUiState = ConversionUiState(),
         packs: List<StickerPack> = listOf(second, first),
+        openPackId: String? = null,
     ) {
         composeRule.setContent {
             MaterialTheme {
@@ -202,6 +217,7 @@ class MyPacksGroupingTest {
                     contentPadding = PaddingValues(),
                     activeConversion = active,
                     onResumeConversion = { resumed += it },
+                    openPackId = openPackId,
                 )
             }
         }

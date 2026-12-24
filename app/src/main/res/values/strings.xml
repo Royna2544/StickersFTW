@@ -54,6 +54,7 @@
 
     <!-- My Packs screen -->
     <string name="my_packs_title">My Packs</string>
+    <string name="my_packs_choose">Choose a pack to see it here.</string>
     <string name="cd_refresh_packs">Refresh packs</string>
     <string name="pack_choose_part">Choose a part</string>
     <string name="pack_part_number">Part %1$d</string>
