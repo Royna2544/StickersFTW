@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +59,7 @@ import com.royna.stickersftw.data.ShortNameValidator
 import com.royna.stickersftw.model.PickedMediaItem
 import com.royna.stickersftw.model.PickedMediaKind
 import com.royna.stickersftw.ui.CreatePackSubmissionResult
+import com.royna.stickersftw.ui.components.AdaptivePanes
 import com.royna.stickersftw.ui.theme.appButtonColors
 
 /** Tracks who owns Create's prepared files across Compose disposal and the
@@ -250,217 +250,219 @@ fun CreatePackScreen(
             )
         },
     ) { padding ->
-        Column(
+        AdaptivePanes(
+            spacing = 18.dp,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.create_pack_instructions),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            first = {
+                Text(
+                    text = stringResource(R.string.create_pack_instructions),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
-            OutlinedButton(
-                onClick = {
-                    if (interactionEnabled) {
-                        pickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
-                        )
-                    }
-                },
-                enabled = interactionEnabled,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null)
-                Text(pluralStringResource(R.plurals.pick_media_selected, mediaItems.size, mediaItems.size))
-            }
-
-            if (mediaItems.isNotEmpty()) {
-                LazyColumn(
-                    modifier = Modifier.height(260.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                OutlinedButton(
+                    onClick = {
+                        if (interactionEnabled) {
+                            pickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+                            )
+                        }
+                    },
+                    enabled = interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    items(mediaItems.size) { index ->
-                        val item = mediaItems[index]
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null)
+                    Text(pluralStringResource(R.plurals.pick_media_selected, mediaItems.size, mediaItems.size))
+                }
+
+                if (mediaItems.isNotEmpty()) {
+                    LazyColumn(
+                        modifier = Modifier.height(260.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(mediaItems.size) { index ->
+                            val item = mediaItems[index]
+                            Card(
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                ),
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface,
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    if (item.kind == PickedMediaKind.Video) {
-                                        Icon(
-                                            Icons.Rounded.Movie,
-                                            contentDescription = stringResource(R.string.cd_video),
-                                            modifier = Modifier.size(40.dp).padding(8.dp),
-                                        )
-                                    } else {
-                                        coil3.compose.AsyncImage(
-                                            model = item.uri,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(40.dp),
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(12.dp))
-                                OutlinedTextField(
-                                    value = item.emoji,
-                                    onValueChange = {
-                                        if (interactionEnabled) mediaItems[index] = item.copy(emoji = it)
-                                    },
-                                    modifier = Modifier.width(90.dp),
-                                    label = { Text(stringResource(R.string.create_pack_emoji_label)) },
-                                    enabled = interactionEnabled,
-                                    singleLine = true,
-                                )
-                                Spacer(Modifier.weight(1f))
-                                IconButton(
-                                    onClick = {
-                                        if (interactionEnabled) {
-                                            val removed = mediaItems.removeAt(index)
-                                            currentDiscardMedia(listOf(removed))
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                    ) {
+                                        if (item.kind == PickedMediaKind.Video) {
+                                            Icon(
+                                                Icons.Rounded.Movie,
+                                                contentDescription = stringResource(R.string.cd_video),
+                                                modifier = Modifier.size(40.dp).padding(8.dp),
+                                            )
+                                        } else {
+                                            coil3.compose.AsyncImage(
+                                                model = item.uri,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(40.dp),
+                                            )
                                         }
-                                    },
-                                    enabled = interactionEnabled,
-                                ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_remove))
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    OutlinedTextField(
+                                        value = item.emoji,
+                                        onValueChange = {
+                                            if (interactionEnabled) mediaItems[index] = item.copy(emoji = it)
+                                        },
+                                        modifier = Modifier.width(90.dp),
+                                        label = { Text(stringResource(R.string.create_pack_emoji_label)) },
+                                        enabled = interactionEnabled,
+                                        singleLine = true,
+                                    )
+                                    Spacer(Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = {
+                                            if (interactionEnabled) {
+                                                val removed = mediaItems.removeAt(index)
+                                                currentDiscardMedia(listOf(removed))
+                                            }
+                                        },
+                                        enabled = interactionEnabled,
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_remove))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
+            },
+            second = {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { if (interactionEnabled) title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.create_pack_title_label)) },
+                    enabled = interactionEnabled,
+                    singleLine = true,
+                )
+                OutlinedTextField(
+                    value = shortName,
+                    onValueChange = {
+                        if (interactionEnabled) {
+                            shortName = it.filter { c -> c.isLetterOrDigit() || c == '_' }
+                        }
+                    },
+                    enabled = pushToTelegram && interactionEnabled,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.create_pack_short_name_label)) },
+                    supportingText = {
+                        Text(
+                            if (!pushToTelegram) {
+                                // Say why it is greyed out. A disabled field with
+                                // its usual formatting rules underneath reads as
+                                // something the user has failed to satisfy.
+                                stringResource(R.string.create_pack_short_name_telegram_only)
+                            } else {
+                                when (val result = shortNameResult) {
+                                    null, is ShortNameValidator.Result.Valid -> stringResource(R.string.create_pack_short_name_hint_valid)
+                                    is ShortNameValidator.Result.WrongBotSuffix ->
+                                        stringResource(R.string.create_pack_short_name_hint_wrong_bot, result.suffixBot)
+                                    is ShortNameValidator.Result.InvalidFormat ->
+                                        stringResource(R.string.create_pack_short_name_hint_invalid)
+                                }
+                            },
+                        )
+                    },
+                    // Material3's disabled default is onSurface at 38%, which over
+                    // this background is too faint to read the explanation through.
+                    // The field is dimmed enough to read as inactive, while the
+                    // label and supporting text stay legible -- the same trade the
+                    // disabled buttons make in appButtonColors.
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                        disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        disabledSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                    ),
+                    singleLine = true,
+                )
 
-            OutlinedTextField(
-                value = title,
-                onValueChange = { if (interactionEnabled) title = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.create_pack_title_label)) },
-                enabled = interactionEnabled,
-                singleLine = true,
-            )
-            OutlinedTextField(
-                value = shortName,
-                onValueChange = {
-                    if (interactionEnabled) {
-                        shortName = it.filter { c -> c.isLetterOrDigit() || c == '_' }
-                    }
-                },
-                enabled = pushToTelegram && interactionEnabled,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.create_pack_short_name_label)) },
-                supportingText = {
-                    Text(
-                        if (!pushToTelegram) {
-                            // Say why it is greyed out. A disabled field with
-                            // its usual formatting rules underneath reads as
-                            // something the user has failed to satisfy.
-                            stringResource(R.string.create_pack_short_name_telegram_only)
-                        } else {
-                            when (val result = shortNameResult) {
-                                null, is ShortNameValidator.Result.Valid -> stringResource(R.string.create_pack_short_name_hint_valid)
-                                is ShortNameValidator.Result.WrongBotSuffix ->
-                                    stringResource(R.string.create_pack_short_name_hint_wrong_bot, result.suffixBot)
-                                is ShortNameValidator.Result.InvalidFormat ->
-                                    stringResource(R.string.create_pack_short_name_hint_invalid)
-                            }
-                        },
+                Text(stringResource(R.string.create_pack_publish_to), style = MaterialTheme.typography.titleMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = pushToTelegram,
+                        onCheckedChange = { if (interactionEnabled) pushToTelegram = it },
+                        enabled = interactionEnabled,
                     )
-                },
-                // Material3's disabled default is onSurface at 38%, which over
-                // this background is too faint to read the explanation through.
-                // The field is dimmed enough to read as inactive, while the
-                // label and supporting text stay legible -- the same trade the
-                // disabled buttons make in appButtonColors.
-                colors = OutlinedTextFieldDefaults.colors(
-                    disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
-                    disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                    disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    disabledSupportingTextColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                ),
-                singleLine = true,
-            )
+                    Text(stringResource(R.string.label_telegram))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = addToWhatsapp,
+                        onCheckedChange = { if (interactionEnabled) addToWhatsapp = it },
+                        enabled = interactionEnabled,
+                    )
+                    Text(stringResource(R.string.label_whatsapp))
+                }
 
-            Text(stringResource(R.string.create_pack_publish_to), style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = pushToTelegram,
-                    onCheckedChange = { if (interactionEnabled) pushToTelegram = it },
-                    enabled = interactionEnabled,
-                )
-                Text(stringResource(R.string.label_telegram))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = addToWhatsapp,
-                    onCheckedChange = { if (interactionEnabled) addToWhatsapp = it },
-                    enabled = interactionEnabled,
-                )
-                Text(stringResource(R.string.label_whatsapp))
-            }
-
-            Button(
-                onClick = {
-                    // Blank when Telegram is unchecked; the repository stores
-                    // that as no short name at all rather than an empty one.
-                    if (interactionEnabled) {
-                        val submittedItems = mediaItems.toList()
-                        mediaOwnership.beginSubmission()
-                        submissionAccepted = true
-                        val accepted = onPublish(
-                            submittedItems,
-                            title.trim(),
-                            normalizedShortName.orEmpty(),
-                            pushToTelegram,
-                            addToWhatsapp,
-                        ) { result ->
-                            when (result) {
-                                is CreatePackSubmissionResult.Started ->
-                                    mediaOwnership.submissionStarted()
-                                CreatePackSubmissionResult.Failed -> {
-                                    if (mediaOwnership.submissionFailedShouldDiscard()) {
-                                        currentDiscardMedia(submittedItems)
-                                    } else {
-                                        submissionAccepted = false
+                Button(
+                    onClick = {
+                        // Blank when Telegram is unchecked; the repository stores
+                        // that as no short name at all rather than an empty one.
+                        if (interactionEnabled) {
+                            val submittedItems = mediaItems.toList()
+                            mediaOwnership.beginSubmission()
+                            submissionAccepted = true
+                            val accepted = onPublish(
+                                submittedItems,
+                                title.trim(),
+                                normalizedShortName.orEmpty(),
+                                pushToTelegram,
+                                addToWhatsapp,
+                            ) { result ->
+                                when (result) {
+                                    is CreatePackSubmissionResult.Started ->
+                                        mediaOwnership.submissionStarted()
+                                    CreatePackSubmissionResult.Failed -> {
+                                        if (mediaOwnership.submissionFailedShouldDiscard()) {
+                                            currentDiscardMedia(submittedItems)
+                                        } else {
+                                            submissionAccepted = false
+                                        }
                                     }
                                 }
                             }
+                            if (accepted) {
+                                // Nothing picked after this snapshot may join the
+                                // submitted pack, so cancel any still-preparing batch.
+                                currentCancelPreparation()
+                            } else {
+                                mediaOwnership.rejectSynchronously()
+                                submissionAccepted = false
+                            }
                         }
-                        if (accepted) {
-                            // Nothing picked after this snapshot may join the
-                            // submitted pack, so cancel any still-preparing batch.
-                            currentCancelPreparation()
-                        } else {
-                            mediaOwnership.rejectSynchronously()
-                            submissionAccepted = false
-                        }
-                    }
-                },
-                enabled = canPublish && interactionEnabled,
-                colors = appButtonColors(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.action_create_and_publish))
-            }
-            if (mediaItems.size in 1..2) {
-                Text(
-                    text = stringResource(R.string.create_pack_min_items_warning),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
+                    },
+                    enabled = canPublish && interactionEnabled,
+                    colors = appButtonColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.action_create_and_publish))
+                }
+                if (mediaItems.size in 1..2) {
+                    Text(
+                        text = stringResource(R.string.create_pack_min_items_warning),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            },
+        )
     }
 }

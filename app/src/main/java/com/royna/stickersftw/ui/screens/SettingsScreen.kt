@@ -68,6 +68,7 @@ import com.royna.stickersftw.model.BackendMode
 import com.royna.stickersftw.model.ConversionBias
 import com.royna.stickersftw.model.ThemeMode
 import com.royna.stickersftw.ui.ServerUrlSaveResult
+import com.royna.stickersftw.ui.components.AdaptivePanes
 import com.royna.stickersftw.ui.components.PageHeader
 import com.royna.stickersftw.ui.theme.appButtonColors
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -132,346 +133,356 @@ fun SettingsScreen(
             modifier = Modifier.padding(top = 22.dp, bottom = 28.dp),
         )
 
-        Text(
-            text = stringResource(R.string.settings_section_backend),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            BackendModeChoice(
-                mode = BackendMode.ServerUrl,
-                selected = settings.backendMode == BackendMode.ServerUrl,
-                onClick = { onSetBackendMode(BackendMode.ServerUrl) },
-                modifier = Modifier.weight(1f),
-            )
-            BackendModeChoice(
-                mode = BackendMode.BotToken,
-                selected = settings.backendMode == BackendMode.BotToken,
-                onClick = { onSetBackendMode(BackendMode.BotToken) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-        if (settings.backendMode == BackendMode.ServerUrl) {
-            Text(
-                text = stringResource(R.string.settings_section_server_url),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-            )
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { editingServer = true },
-                shape = RoundedCornerShape(25.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Rounded.Language,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                    )
+        // Each side is one Column because its sections space themselves.
+        AdaptivePanes(
+            spacing = 28.dp,
+            first = {
+                Column {
                     Text(
-                        text = settings.serverUrl,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.action_edit),
-                        color = MaterialTheme.colorScheme.primary,
+                        text = stringResource(R.string.settings_section_backend),
                         style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
                     )
-                }
-            }
-        } else {
-            Text(
-                text = stringResource(R.string.settings_section_bot_token),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-            )
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { editingBotToken = true },
-                shape = RoundedCornerShape(25.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                ),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Rounded.Key,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                    )
-                    Text(
-                        text = if (settings.botToken.isBlank()) {
-                            stringResource(R.string.bot_token_row_placeholder)
-                        } else {
-                            stringResource(R.string.bot_token_row_masked)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 18.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.action_edit),
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                }
-            }
-        }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        BackendModeChoice(
+                            mode = BackendMode.ServerUrl,
+                            selected = settings.backendMode == BackendMode.ServerUrl,
+                            onClick = { onSetBackendMode(BackendMode.ServerUrl) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        BackendModeChoice(
+                            mode = BackendMode.BotToken,
+                            selected = settings.backendMode == BackendMode.BotToken,
+                            onClick = { onSetBackendMode(BackendMode.BotToken) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
 
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.settings_section_telegram_push),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(25.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                val botLabel = botUsername?.let { "@$it" } ?: stringResource(R.string.settings_telegram_push_bot_fallback)
-                val pushBody = stringResource(
+                    Spacer(Modifier.height(20.dp))
                     if (settings.backendMode == BackendMode.ServerUrl) {
-                        R.string.settings_telegram_push_server_body
+                        Text(
+                            text = stringResource(R.string.settings_section_server_url),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                        )
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingServer = true },
+                            shape = RoundedCornerShape(25.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Language,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                )
+                                Text(
+                                    text = settings.serverUrl,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.action_edit),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
                     } else {
-                        R.string.settings_telegram_push_body
-                    },
-                    botLabel,
-                )
-                val labelStart = pushBody.indexOf(botLabel)
-                val pushText = if (
-                    settings.backendMode == BackendMode.ServerUrl && botUsername != null && labelStart >= 0
-                ) {
-                    buildAnnotatedString {
-                        append(pushBody.substring(0, labelStart))
-                        withLink(
-                            LinkAnnotation.Url(
-                                telegramStartUrl(botUsername),
-                                TextLinkStyles(
-                                    style = SpanStyle(
-                                        color = MaterialTheme.colorScheme.primary,
-                                        textDecoration = TextDecoration.Underline,
-                                    ),
-                                ),
+                        Text(
+                            text = stringResource(R.string.settings_section_bot_token),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                        )
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { editingBotToken = true },
+                            shape = RoundedCornerShape(25.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             ),
                         ) {
-                            append(botLabel)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Key,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary,
+                                )
+                                Text(
+                                    text = if (settings.botToken.isBlank()) {
+                                        stringResource(R.string.bot_token_row_placeholder)
+                                    } else {
+                                        stringResource(R.string.bot_token_row_masked)
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.action_edit),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
-                        append(pushBody.substring(labelStart + botLabel.length))
                     }
-                } else {
-                    buildAnnotatedString { append(pushBody) }
-                }
-                Text(
-                    text = pushText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = telegramUserId,
-                    onValueChange = { telegramUserId = it.filter { c -> c.isDigit() } },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.settings_telegram_user_id_label)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null) },
-                    singleLine = true,
-                )
-                Button(
-                    onClick = { onSetTelegramUserId(telegramUserId) },
-                    enabled = telegramUserId != settings.telegramUserId,
-                    colors = appButtonColors(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            }
-        }
 
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.settings_section_pack_updates),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(25.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_pack_updates_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                )
-                Switch(
-                    checked = settings.updateChecksEnabled,
-                    onCheckedChange = onSetUpdateChecksEnabled,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.settings_section_connection),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(25.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_ping_tests_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                )
-                Switch(
-                    checked = settings.pingTestsEnabled,
-                    onCheckedChange = onSetPingTestsEnabled,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.settings_section_conversion_bias),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
-        )
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(25.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ConversionBias.entries.forEachIndexed { index, bias ->
-                        SegmentedButton(
-                            selected = settings.conversionBias == bias,
-                            onClick = { onSetConversionBias(bias) },
-                            shape = SegmentedButtonDefaults.itemShape(index, ConversionBias.entries.size),
-                            colors = SegmentedButtonDefaults.colors(
-                                activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        text = stringResource(R.string.settings_section_telegram_push),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(25.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(stringResource(bias.labelRes()))
+                            val botLabel = botUsername?.let { "@$it" } ?: stringResource(R.string.settings_telegram_push_bot_fallback)
+                            val pushBody = stringResource(
+                                if (settings.backendMode == BackendMode.ServerUrl) {
+                                    R.string.settings_telegram_push_server_body
+                                } else {
+                                    R.string.settings_telegram_push_body
+                                },
+                                botLabel,
+                            )
+                            val labelStart = pushBody.indexOf(botLabel)
+                            val pushText = if (
+                                settings.backendMode == BackendMode.ServerUrl && botUsername != null && labelStart >= 0
+                            ) {
+                                buildAnnotatedString {
+                                    append(pushBody.substring(0, labelStart))
+                                    withLink(
+                                        LinkAnnotation.Url(
+                                            telegramStartUrl(botUsername),
+                                            TextLinkStyles(
+                                                style = SpanStyle(
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    textDecoration = TextDecoration.Underline,
+                                                ),
+                                            ),
+                                        ),
+                                    ) {
+                                        append(botLabel)
+                                    }
+                                    append(pushBody.substring(labelStart + botLabel.length))
+                                }
+                            } else {
+                                buildAnnotatedString { append(pushBody) }
+                            }
+                            Text(
+                                text = pushText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedTextField(
+                                value = telegramUserId,
+                                onValueChange = { telegramUserId = it.filter { c -> c.isDigit() } },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.settings_telegram_user_id_label)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null) },
+                                singleLine = true,
+                            )
+                            Button(
+                                onClick = { onSetTelegramUserId(telegramUserId) },
+                                enabled = telegramUserId != settings.telegramUserId,
+                                colors = appButtonColors(),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.action_save))
+                            }
                         }
                     }
                 }
-                Text(
-                    text = stringResource(settings.conversionBias.bodyRes()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+            },
+            second = {
+                Column {
+                    Text(
+                        text = stringResource(R.string.settings_section_pack_updates),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(25.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_pack_updates_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            )
+                            Switch(
+                                checked = settings.updateChecksEnabled,
+                                onCheckedChange = onSetUpdateChecksEnabled,
+                            )
+                        }
+                    }
 
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = stringResource(R.string.settings_section_theme),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        text = stringResource(R.string.settings_section_connection),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(25.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_ping_tests_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            )
+                            Switch(
+                                checked = settings.pingTestsEnabled,
+                                onCheckedChange = onSetPingTestsEnabled,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        text = stringResource(R.string.settings_section_conversion_bias),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(25.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                ConversionBias.entries.forEachIndexed { index, bias ->
+                                    SegmentedButton(
+                                        selected = settings.conversionBias == bias,
+                                        onClick = { onSetConversionBias(bias) },
+                                        shape = SegmentedButtonDefaults.itemShape(index, ConversionBias.entries.size),
+                                        colors = SegmentedButtonDefaults.colors(
+                                            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        ),
+                                    ) {
+                                        Text(stringResource(bias.labelRes()))
+                                    }
+                                }
+                            }
+                            Text(
+                                text = stringResource(settings.conversionBias.bodyRes()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        text = stringResource(R.string.settings_section_theme),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            ThemeChoice(
+                                mode = mode,
+                                selected = settings.themeMode == mode,
+                                onClick = { onSetThemeMode(mode) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(34.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                text = stringResource(R.string.app_tagline),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = stringResource(R.string.settings_description),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            },
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ThemeMode.entries.forEach { mode ->
-                ThemeChoice(
-                    mode = mode,
-                    selected = settings.themeMode == mode,
-                    onClick = { onSetThemeMode(mode) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(34.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-            ),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = stringResource(R.string.app_tagline),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.settings_description),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
         Spacer(Modifier.height(24.dp))
     }
 

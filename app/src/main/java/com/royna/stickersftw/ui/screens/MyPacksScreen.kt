@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,12 +41,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +66,7 @@ import com.royna.stickersftw.model.ConversionUiState
 import com.royna.stickersftw.model.PackOrigin
 import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
+import com.royna.stickersftw.ui.components.AdaptivePopup
 import com.royna.stickersftw.ui.components.NeutralBadge
 import com.royna.stickersftw.ui.components.PackListCard
 import com.royna.stickersftw.ui.components.PackListThumbnail
@@ -139,9 +141,9 @@ fun MyPacksScreen(
     }
 
     if (selected != null) {
-        ModalBottomSheet(
+        AdaptivePopup(
             onDismissRequest = { selectedKey = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            skipPartiallyExpanded = true,
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
@@ -287,7 +289,9 @@ fun MyPacksScreen(
                 .weight(1f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyColumn(
+                LazyVerticalGrid(
+                    // One column on a phone, two on an unfolded screen.
+                    columns = GridCells.Adaptive(minSize = 280.dp),
                     modifier = Modifier.fillMaxWidth(),
                     // The Scaffold's FAB floats over this list and its inset
                     // is not part of the content padding handed down, so the
@@ -297,6 +301,7 @@ fun MyPacksScreen(
                     // be tapped at all.
                     contentPadding = PaddingValues(top = 14.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(rows, key = { it.key }) { row ->
                         when (row) {

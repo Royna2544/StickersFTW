@@ -41,7 +41,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -83,8 +82,11 @@ import com.royna.stickersftw.model.PickedMediaItem
 import com.royna.stickersftw.model.PickedMediaKind
 import com.royna.stickersftw.model.StickerGridItem
 import com.royna.stickersftw.model.parseStickerEmojis
+import com.royna.stickersftw.ui.components.AdaptivePanes
+import com.royna.stickersftw.ui.components.AdaptivePopup
 import com.royna.stickersftw.ui.components.StickerSoundSection
 import com.royna.stickersftw.ui.components.StickerThumbnail
+import com.royna.stickersftw.ui.components.isWideLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -138,8 +140,10 @@ fun StickerGridScreen(
     val gridState = rememberLazyGridState()
     val snackbarHostState = remember { SnackbarHostState() }
     val ordered = remember { mutableStateListOf<StickerGridItem>() }
-    var cellSizeDp by remember { mutableFloatStateOf(110f) }
-    var selectedRowId by remember { mutableStateOf<Long?>(null) }
+    // Folding or unfolding recreates the Activity. Saved, so the zoom and an
+    // open sticker survive it.
+    var cellSizeDp by rememberSaveable { mutableFloatStateOf(110f) }
+    var selectedRowId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingReplaceRowId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingSoundRowId by rememberSaveable { mutableStateOf<Long?>(null) }
     var draggingRowId by remember { mutableStateOf<Long?>(null) }
@@ -641,173 +645,175 @@ private fun StickerEditorSheet(
     onDelete: suspend () -> Boolean?,
 ) {
     val scope = rememberCoroutineScope()
-    var emojiInput by remember(item.rowId) {
+    var emojiInput by rememberSaveable(item.rowId) {
         mutableStateOf(item.emoji.split(',').filter(String::isNotBlank).joinToString(" "))
     }
     var isSaving by remember(item.rowId) { mutableStateOf(false) }
     var saveFailed by remember(item.rowId) { mutableStateOf(false) }
     val normalizedEmoji = normalizeEmoji(emojiInput)
 
-    ModalBottomSheet(
+    val isWide = isWideLayout()
+    AdaptivePopup(
         onDismissRequest = { if (!isSaving) onDismiss() },
         sheetGesturesEnabled = !isSaving,
     ) {
-        Column(
+        AdaptivePanes(
+            spacing = 12.dp,
             modifier = Modifier
-                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp)
                 .padding(bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(contentAlignment = Alignment.TopEnd) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(0.62f).aspectRatio(1f),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    StickerThumbnail(item.path, modifier = Modifier.fillMaxSize().padding(14.dp))
-                }
-                if (item.isTray) {
+            first = {
+                Box(contentAlignment = Alignment.TopEnd) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.fillMaxWidth(if (isWide) 1f else 0.62f).aspectRatio(1f),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        StickerThumbnail(item.path, modifier = Modifier.fillMaxSize().padding(14.dp))
+                    }
+                    if (item.isTray) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.padding(8.dp),
                         ) {
-                            Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Text(stringResource(R.string.sticker_editor_tray), style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Text(stringResource(R.string.sticker_editor_tray), style = MaterialTheme.typography.labelMedium)
+                            }
                         }
                     }
                 }
-            }
 
-            OutlinedTextField(
-                value = emojiInput,
-                onValueChange = {
-                    emojiInput = it
-                    saveFailed = false
-                },
-                enabled = actionsEnabled && !isSaving,
-                label = { Text(stringResource(R.string.sticker_editor_emoji_label)) },
-                supportingText = {
+                OutlinedTextField(
+                    value = emojiInput,
+                    onValueChange = {
+                        emojiInput = it
+                        saveFailed = false
+                    },
+                    enabled = actionsEnabled && !isSaving,
+                    label = { Text(stringResource(R.string.sticker_editor_emoji_label)) },
+                    supportingText = {
+                        Text(
+                            when {
+                                saveFailed -> stringResource(R.string.sticker_editor_save_failed)
+                                normalizedEmoji == null -> stringResource(R.string.sticker_editor_emoji_error)
+                                else -> stringResource(R.string.sticker_editor_emoji_hint)
+                            },
+                        )
+                    },
+                    isError = saveFailed || normalizedEmoji == null,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    enabled = actionsEnabled && !isSaving && normalizedEmoji != null,
+                    onClick = {
+                        val value = normalizedEmoji ?: return@Button
+                        scope.launch {
+                            isSaving = true
+                            val result = onSaveEmoji(value)
+                            saveFailed = result == false
+                            isSaving = false
+                            if (result == true) onDismiss()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.sticker_editor_save_emoji))
+                }
+            },
+            second = {
+                if (!isWide) HorizontalDivider()
+                StickerSoundSection(
+                    rowId = item.rowId,
+                    sound = item.sound,
+                    enabled = actionsEnabled && !isSaving,
+                    clipHasSound = clipHasSound,
+                    whatsappPlaysSounds = whatsappPlaysSounds,
+                    onPickFile = onPickSound,
+                    onUseClip = onUseClipSound,
+                    onClear = onClearSound,
+                )
+
+                HorizontalDivider()
+                FilledTonalButton(
+                    onClick = onEdit,
+                    enabled = actionsEnabled && !isSaving && item.canEditVisual,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.sticker_editor_edit_visual))
+                }
+                if (!item.canEditVisual) {
                     Text(
-                        when {
-                            saveFailed -> stringResource(R.string.sticker_editor_save_failed)
-                            normalizedEmoji == null -> stringResource(R.string.sticker_editor_emoji_error)
-                            else -> stringResource(R.string.sticker_editor_emoji_hint)
+                        stringResource(R.string.sticker_editor_visual_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = onReplace,
+                    enabled = actionsEnabled && !isSaving,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.sticker_editor_replace))
+                }
+                FilledTonalButton(
+                    onClick = {
+                        scope.launch {
+                            isSaving = true
+                            val result = onSetTray()
+                            saveFailed = result == false
+                            isSaving = false
+                            if (result == true) onDismiss()
+                        }
+                    },
+                    enabled = actionsEnabled && !isSaving && !item.isTray,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (item.isTray) {
+                            stringResource(R.string.sticker_editor_current_tray)
+                        } else {
+                            stringResource(R.string.sticker_editor_set_tray)
                         },
                     )
-                },
-                isError = saveFailed || normalizedEmoji == null,
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                enabled = actionsEnabled && !isSaving && normalizedEmoji != null,
-                onClick = {
-                    val value = normalizedEmoji ?: return@Button
-                    scope.launch {
-                        isSaving = true
-                        val result = onSaveEmoji(value)
-                        saveFailed = result == false
-                        isSaving = false
-                        if (result == true) onDismiss()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.sticker_editor_save_emoji))
-            }
-
-            HorizontalDivider()
-            StickerSoundSection(
-                rowId = item.rowId,
-                sound = item.sound,
-                enabled = actionsEnabled && !isSaving,
-                clipHasSound = clipHasSound,
-                whatsappPlaysSounds = whatsappPlaysSounds,
-                onPickFile = onPickSound,
-                onUseClip = onUseClipSound,
-                onClear = onClearSound,
-            )
-
-            HorizontalDivider()
-            FilledTonalButton(
-                onClick = onEdit,
-                enabled = actionsEnabled && !isSaving && item.canEditVisual,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.sticker_editor_edit_visual))
-            }
-            if (!item.canEditVisual) {
-                Text(
-                    stringResource(R.string.sticker_editor_visual_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            FilledTonalButton(
-                onClick = onReplace,
-                enabled = actionsEnabled && !isSaving,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.sticker_editor_replace))
-            }
-            FilledTonalButton(
-                onClick = {
-                    scope.launch {
-                        isSaving = true
-                        val result = onSetTray()
-                        saveFailed = result == false
-                        isSaving = false
-                        if (result == true) onDismiss()
-                    }
-                },
-                enabled = actionsEnabled && !isSaving && !item.isTray,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    if (item.isTray) {
-                        stringResource(R.string.sticker_editor_current_tray)
-                    } else {
-                        stringResource(R.string.sticker_editor_set_tray)
+                }
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            isSaving = true
+                            saveFailed = onDelete() == false
+                            isSaving = false
+                        }
                     },
-                )
-            }
-            TextButton(
-                onClick = {
-                    scope.launch {
-                        isSaving = true
-                        saveFailed = onDelete() == false
-                        isSaving = false
-                    }
-                },
-                enabled = actionsEnabled && !isSaving && canDelete,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    stringResource(R.string.action_delete),
-                    color = if (canDelete) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    },
-                )
-            }
-            if (!canDelete) {
-                Text(
-                    stringResource(R.string.sticker_editor_delete_minimum),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+                    enabled = actionsEnabled && !isSaving && canDelete,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        stringResource(R.string.action_delete),
+                        color = if (canDelete) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        },
+                    )
+                }
+                if (!canDelete) {
+                    Text(
+                        stringResource(R.string.sticker_editor_delete_minimum),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
     }
 }
 

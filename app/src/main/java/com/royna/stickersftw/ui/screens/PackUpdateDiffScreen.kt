@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.royna.stickersftw.R
 import com.royna.stickersftw.data.model.PackUpdateDiff
 import com.royna.stickersftw.data.model.PackUpdateDiffResult
+import com.royna.stickersftw.ui.components.readableWidth
 import com.royna.stickersftw.ui.theme.ErrorRed
 import com.royna.stickersftw.ui.theme.PositiveGreen
 import com.royna.stickersftw.ui.theme.appButtonColors
@@ -86,6 +87,7 @@ fun PackUpdateDiffScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .readableWidth()
                 .padding(horizontal = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {

@@ -39,6 +39,7 @@ import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
 import com.royna.stickersftw.ui.components.CustomSelectionTag
 import com.royna.stickersftw.ui.components.PageHeader
+import com.royna.stickersftw.ui.components.readableWidth
 
 /** Where shared media should go: into a new pack, or into one that has room.
  *
@@ -83,6 +84,7 @@ fun ShareTargetScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .readableWidth()
                 .padding(horizontal = 22.dp),
         ) {
             PageHeader(
