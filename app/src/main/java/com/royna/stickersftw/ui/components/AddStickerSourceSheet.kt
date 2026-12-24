@@ -13,12 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,17 +49,13 @@ enum class AddStickerSource(
  * The remaining count is on the sheet rather than only on the button behind
  * it, because it is the thing that decides how many the user should pick and
  * the picker itself gives no hint about it. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddStickerSourceSheet(
     remaining: Int,
     onPick: (AddStickerSource) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
-    ) {
+    AdaptivePopup(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 32.dp)) {
             Text(
                 text = stringResource(R.string.add_source_title),

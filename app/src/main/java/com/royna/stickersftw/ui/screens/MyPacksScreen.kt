@@ -38,12 +38,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +63,7 @@ import com.royna.stickersftw.model.ConversionUiState
 import com.royna.stickersftw.model.PackOrigin
 import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
+import com.royna.stickersftw.ui.components.AdaptivePopup
 import com.royna.stickersftw.ui.components.NeutralBadge
 import com.royna.stickersftw.ui.components.PackListCard
 import com.royna.stickersftw.ui.components.PackListThumbnail
@@ -139,9 +138,9 @@ fun MyPacksScreen(
     }
 
     if (selected != null) {
-        ModalBottomSheet(
+        AdaptivePopup(
             onDismissRequest = { selectedKey = null },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            skipPartiallyExpanded = true,
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
