@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -33,7 +30,6 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -60,6 +56,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.royna.stickersftw.R
 import com.royna.stickersftw.model.ConversionUiState
@@ -74,6 +71,8 @@ import com.royna.stickersftw.ui.components.PackListTitle
 import com.royna.stickersftw.ui.components.PageHeader
 import com.royna.stickersftw.ui.components.TelegramSourceBadge
 import com.royna.stickersftw.ui.components.WhatsappPartsBadge
+import com.royna.stickersftw.ui.components.markedOpen
+import com.royna.stickersftw.ui.components.packCardColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +88,9 @@ fun MyPacksScreen(
     contentPadding: PaddingValues,
     activeConversion: ConversionUiState = ConversionUiState(),
     onResumeConversion: (String) -> Unit = {},
+    /** The pack shown beside the list, when there is room for one. */
+    openPackId: String? = null,
+    horizontalPadding: Dp = 22.dp,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var activeFilters by rememberSaveable(stateSaver = PackFilterSetSaver) {
@@ -137,6 +139,7 @@ fun MyPacksScreen(
             },
             onDisableUpdates = { onDisableUpdates(pack.id) },
             activeProgress = if (isActive) activeConversion.progress else null,
+            isOpen = pack.id == openPackId,
         )
     }
 
@@ -181,7 +184,7 @@ fun MyPacksScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = horizontalPadding),
     ) {
         Row(
             modifier = Modifier.padding(top = 18.dp, bottom = 14.dp),
@@ -289,9 +292,7 @@ fun MyPacksScreen(
                 .weight(1f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                LazyVerticalGrid(
-                    // One column on a phone, two on an unfolded screen.
-                    columns = GridCells.Adaptive(minSize = 280.dp),
+                LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
                     // The Scaffold's FAB floats over this list and its inset
                     // is not part of the content padding handed down, so the
@@ -301,12 +302,11 @@ fun MyPacksScreen(
                     // be tapped at all.
                     contentPadding = PaddingValues(top = 14.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     items(rows, key = { it.key }) { row ->
                         when (row) {
                             is MyPacksRow.Single -> packCard(row.pack, null)
-                            is MyPacksRow.Group -> PackGroupCard(row, activeConversion) {
+                            is MyPacksRow.Group -> PackGroupCard(row, activeConversion, openPackId) {
                                 selectedKey = row.key
                             }
                         }
@@ -335,15 +335,17 @@ fun MyPacksScreen(
 private fun PackGroupCard(
     group: MyPacksRow.Group,
     activeConversion: ConversionUiState,
+    openPackId: String?,
     onClick: () -> Unit,
 ) {
     val parts = group.parts
+    val isOpen = parts.any { it.id == openPackId }
     val active = activeConversion.isRunning && parts.any { it.id == activeConversion.packId }
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().markedOpen(isOpen),
         shape = RoundedCornerShape(25.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = packCardColors(isOpen),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Settings
@@ -32,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -50,6 +53,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withResumed
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -67,11 +72,13 @@ import com.royna.stickersftw.ui.CreatePackSubmissionResult
 import com.royna.stickersftw.ui.ImportPreviewUiState
 import com.royna.stickersftw.ui.MediaPreparationPurpose
 import com.royna.stickersftw.ui.components.DuplicatePackOverwriteDialog
+import com.royna.stickersftw.ui.components.ListDetailPanes
 import com.royna.stickersftw.ui.components.WhatsappBlockedDialog
 import com.royna.stickersftw.ui.components.ExpandableActionFab
 import com.royna.stickersftw.ui.components.MixedPackChoiceDialog
 import com.royna.stickersftw.ui.components.ReimportUpdatedPackDialog
 import com.royna.stickersftw.ui.components.RemixPackDialog
+import com.royna.stickersftw.ui.components.isTwoPaneLayout
 import com.royna.stickersftw.ui.components.isWideLayout
 import com.royna.stickersftw.ui.screens.ConversionScreen
 import com.royna.stickersftw.ui.screens.ConvertScreen
@@ -90,6 +97,8 @@ import com.royna.stickersftw.ui.screens.StickerGridScreen
 import com.royna.stickersftw.ui.screens.StickerEditorPendingUndo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.yield
 
@@ -135,6 +144,20 @@ private data class MutationReplay(
 )
 
 private val NAVIGATION_RAIL_WIDTH = 80.dp
+
+/** Where My Packs keeps the pack open beside its list. On the back stack entry,
+ * so it survives folding and is gone once My Packs is left. */
+private const val OPEN_PACK_KEY = "openPackId"
+
+private fun NavBackStackEntry.openPackId(): StateFlow<String?> =
+    savedStateHandle.getStateFlow(OPEN_PACK_KEY, null)
+
+private fun NavHostController.backStackEntryOrNull(route: String): NavBackStackEntry? =
+    try {
+        getBackStackEntry(route)
+    } catch (_: IllegalArgumentException) {
+        null
+    }
 
 private val mainDestinations = listOf(
     MainDestination(Routes.Convert, R.string.nav_convert, Icons.Rounded.SwapHoriz),
@@ -214,9 +237,16 @@ fun StickersFtwApp(
     val busyMessage by viewModel.busyMessage.collectAsStateWithLifecycle()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showMainNavigation = mainDestinations.any { it.route == currentRoute }
     val isWide = isWideLayout()
-    val showActionFab = currentRoute == Routes.Convert || currentRoute == Routes.Packs
+    val isTwoPane = isTwoPaneLayout()
+    val packsPaneId by remember(backStackEntry) {
+        backStackEntry?.takeIf { it.destination.route == Routes.Packs }?.openPackId() ?: MutableStateFlow(null)
+    }.collectAsStateWithLifecycle()
+    // Folding leaves an open pack covering the list, as if it had been opened
+    // from there.
+    val isPackCoveringList = packsPaneId != null && !isTwoPane
+    val showMainNavigation = mainDestinations.any { it.route == currentRoute } && !isPackCoveringList
+    val showActionFab = (currentRoute == Routes.Convert || currentRoute == Routes.Packs) && !isPackCoveringList
     var fabExpanded by rememberSaveable { mutableStateOf(false) }
     var remixPrompt by remember { mutableStateOf<RemixPromptRequest?>(null) }
     var remixInFlight by remember { mutableStateOf(false) }
@@ -318,6 +348,13 @@ fun StickersFtwApp(
     }
 
     fun showRemixDestination(packId: String, openGrid: Boolean) {
+        val packsEntry = navController.backStackEntryOrNull(Routes.Packs)
+        if (packsEntry?.openPackId()?.value != null && navController.backStackEntryOrNull(Routes.Detail) == null) {
+            // The original was open beside the list. Its remix takes its place.
+            packsEntry.savedStateHandle[OPEN_PACK_KEY] = packId
+            if (openGrid) navController.navigate(Routes.grid(packId)) { popUpTo(Routes.Packs) }
+            return
+        }
         navController.navigate(Routes.detail(packId)) {
             popUpTo(Routes.Detail) { inclusive = true }
             launchSingleTop = true
@@ -522,17 +559,89 @@ fun StickersFtwApp(
         viewModel.consumePendingCreateNavigation()
     }
 
+    val actionFab: @Composable (Modifier) -> Unit = { fabModifier ->
+        ExpandableActionFab(
+            expanded = fabExpanded,
+            onToggle = { fabExpanded = !fabExpanded },
+            onImport = { navController.navigate(Routes.Import) },
+            onCreate = { navController.navigate(Routes.Create) },
+            modifier = fabModifier,
+        )
+    }
+    // Shown as a destination of its own, or beside My Packs.
+    val packDetail: @Composable (String?, Boolean, () -> Unit) -> Unit = { id, showBack, onClose ->
+        val pack = packs.firstOrNull { it.id == id }
+        PackDetailScreen(
+            pack = pack,
+            whatsappAvailable = whatsappAvailable,
+            whatsappBusiness = useBusinessWhatsapp,
+            onBack = onClose,
+            showBack = showBack,
+            onTogglePinned = viewModel::togglePinned,
+            onDelete = {
+                viewModel.deletePack(it)
+                onClose()
+            },
+            onBuildWhatsappIntent = {
+                pack?.let { viewModel.addToWhatsappIntent(it.id, it.title, useBusinessWhatsapp) }
+            },
+            onWhatsappResult = { confirmed, expectedRevision, launchedBusiness ->
+                pack?.let {
+                    if (confirmed) {
+                        viewModel.acknowledgeWhatsappInstall(
+                            it.id,
+                            expectedRevision,
+                            launchedBusiness,
+                        )
+                    } else {
+                        viewModel.refreshWhatsappAdded(it.id)
+                    }
+                }
+            },
+            onRefreshWhatsapp = viewModel::refreshWhatsappAdded,
+            onPushToTelegram = { packId ->
+                if (viewModel.startPublish(packId, pushToTelegram = true, addToWhatsapp = false)) {
+                    navController.navigate(Routes.conversion(packId))
+                }
+            },
+            onDeleteFromTelegram = { packId, onDone ->
+                viewModel.deletePackAndTelegramSet(packId) { result ->
+                    when (result) {
+                        is StickerPackRepository.DeleteTelegramResult.Success -> onDone(true, null)
+                        is StickerPackRepository.DeleteTelegramResult.Failed -> onDone(false, result.reason)
+                    }
+                }
+            },
+            onForceRefreshFromTelegram = { packId, onDone ->
+                viewModel.forceRefreshPack(packId) { result ->
+                    onDone(
+                        when (result) {
+                            is StickerPackRepository.ForceRefreshResult.UpToDate -> forceRefreshUpToDateMessage
+                            is StickerPackRepository.ForceRefreshResult.UpdateAvailable -> forceRefreshUpdateFoundMessage
+                            is StickerPackRepository.ForceRefreshResult.Failed -> result.reason
+                        },
+                    )
+                }
+            },
+            onViewAllStickers = { navController.navigate(Routes.grid(it)) },
+            onAddStickers = { id, items ->
+                if (pack == null) return@PackDetailScreen
+                viewModel.prepareMedia(
+                    purpose = MediaPreparationPurpose.PackDetailAdd(id),
+                    items = items,
+                )
+            },
+            reconversionCheckInProgress = reconversionCheckPackId == pack?.id,
+            onReconvert = viewModel::requestPackReconversion,
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
-            if (showActionFab) {
-                ExpandableActionFab(
-                    expanded = fabExpanded,
-                    onToggle = { fabExpanded = !fabExpanded },
-                    onImport = { navController.navigate(Routes.Import) },
-                    onCreate = { navController.navigate(Routes.Create) },
-                )
-            }
+            // Beside an open pack it belongs to the list, whose pane has it.
+            // Here it would cover the pack's buttons.
+            if (showActionFab && !(isTwoPane && currentRoute == Routes.Packs)) actionFab(Modifier)
         },
         bottomBar = {
             if (showMainNavigation && !isWide) {
@@ -595,22 +704,74 @@ fun StickersFtwApp(
                     contentPadding = mainPadding,
                 )
             }
-            composable(Routes.Packs) {
+            composable(Routes.Packs) { entry ->
                 val isRefreshingPacks by viewModel.isRefreshingPacks.collectAsStateWithLifecycle()
-                MyPacksScreen(
-                    packs = packs,
-                    onOpenPack = { navController.navigate(Routes.detail(it)) },
-                    onTogglePinned = viewModel::togglePinned,
-                    onDeletePack = viewModel::deletePack,
-                    isRefreshing = isRefreshingPacks,
-                    onRefresh = viewModel::refreshMyPacks,
-                    onRequestUpdate = { packId ->
-                        navController.navigate(Routes.updateDiff(packId))
+                val openPackId by remember(entry) { entry.openPackId() }.collectAsStateWithLifecycle()
+                fun openBeside(packId: String?) {
+                    entry.savedStateHandle[OPEN_PACK_KEY] = packId
+                }
+                ListDetailPanes(
+                    isDetailOpen = openPackId != null,
+                    onCloseDetail = { openBeside(null) },
+                    list = {
+                        MyPacksScreen(
+                            packs = packs,
+                            onOpenPack = {
+                                if (isTwoPane) openBeside(it) else navController.navigate(Routes.detail(it))
+                            },
+                            onTogglePinned = viewModel::togglePinned,
+                            onDeletePack = viewModel::deletePack,
+                            isRefreshing = isRefreshingPacks,
+                            onRefresh = viewModel::refreshMyPacks,
+                            onRequestUpdate = { packId ->
+                                navController.navigate(Routes.updateDiff(packId))
+                            },
+                            onDisableUpdates = viewModel::disableUpdatesForPack,
+                            contentPadding = if (isTwoPane) {
+                                PaddingValues(
+                                    start = mainPadding.calculateStartPadding(layoutDirection),
+                                    top = mainPadding.calculateTopPadding(),
+                                    bottom = mainPadding.calculateBottomPadding(),
+                                )
+                            } else {
+                                mainPadding
+                            },
+                            horizontalPadding = if (isTwoPane) 8.dp else 22.dp,
+                            openPackId = openPackId.takeIf { isTwoPane },
+                            activeConversion = conversion,
+                            onResumeConversion = { navController.navigate(Routes.conversion(it)) },
+                        )
+                        if (isTwoPane) {
+                            actionFab(
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 8.dp, bottom = mainPadding.calculateBottomPadding() + 16.dp),
+                            )
+                        }
                     },
-                    onDisableUpdates = viewModel::disableUpdatesForPack,
-                    contentPadding = mainPadding,
-                    activeConversion = conversion,
-                    onResumeConversion = { navController.navigate(Routes.conversion(it)) },
+                    detail = {
+                        val id = openPackId
+                        when {
+                            // Deleted from the list while it was open here.
+                            id == null || (isTwoPane && packs.none { it.id == id }) ->
+                                if (packs.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.my_packs_choose),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxSize().wrapContentSize(),
+                                    )
+                                }
+                            // Each pack gets its own scroll position and dialogs.
+                            else -> key(id) {
+                                packDetail(id, !isTwoPane) {
+                                    // Deleting from Telegram takes a while, and
+                                    // another pack may be open by the end of it.
+                                    if (entry.openPackId().value == id) openBeside(null)
+                                }
+                            }
+                        }
+                    },
                 )
             }
             composable(Routes.Settings) {
@@ -726,69 +887,22 @@ fun StickersFtwApp(
             }
             composable(Routes.Detail) { entry ->
                 val id = entry.arguments?.getString("packId")
-                val pack = packs.firstOrNull { it.id == id }
-                PackDetailScreen(
-                    pack = pack,
-                    whatsappAvailable = whatsappAvailable,
-                    whatsappBusiness = useBusinessWhatsapp,
-                    onBack = { navController.popBackStack() },
-                    onTogglePinned = viewModel::togglePinned,
-                    onDelete = {
-                        viewModel.deletePack(it)
-                        navController.popBackStack()
-                    },
-                    onBuildWhatsappIntent = {
-                        pack?.let { viewModel.addToWhatsappIntent(it.id, it.title, useBusinessWhatsapp) }
-                    },
-                    onWhatsappResult = { confirmed, expectedRevision, launchedBusiness ->
-                        pack?.let {
-                            if (confirmed) {
-                                viewModel.acknowledgeWhatsappInstall(
-                                    it.id,
-                                    expectedRevision,
-                                    launchedBusiness,
-                                )
-                            } else {
-                                viewModel.refreshWhatsappAdded(it.id)
-                            }
+                packDetail(id, true) { navController.popBackStack() }
+                // Opened from the list on a folded device that has since been
+                // unfolded: show it beside the list instead. Not before this
+                // is resumed, or the result of a photo picker or of WhatsApp's
+                // Add dialog still on top would be lost.
+                LaunchedEffect(isTwoPane) {
+                    if (!isTwoPane) return@LaunchedEffect
+                    entry.lifecycle.withResumed {
+                        val packsEntry = navController.previousBackStackEntry
+                            ?.takeIf { it.destination.route == Routes.Packs }
+                        if (packsEntry != null && navController.currentBackStackEntry?.id == entry.id) {
+                            packsEntry.savedStateHandle[OPEN_PACK_KEY] = id
+                            navController.popBackStack()
                         }
-                    },
-                    onRefreshWhatsapp = viewModel::refreshWhatsappAdded,
-                    onPushToTelegram = { packId ->
-                        if (viewModel.startPublish(packId, pushToTelegram = true, addToWhatsapp = false)) {
-                            navController.navigate(Routes.conversion(packId))
-                        }
-                    },
-                    onDeleteFromTelegram = { packId, onDone ->
-                        viewModel.deletePackAndTelegramSet(packId) { result ->
-                            when (result) {
-                                is StickerPackRepository.DeleteTelegramResult.Success -> onDone(true, null)
-                                is StickerPackRepository.DeleteTelegramResult.Failed -> onDone(false, result.reason)
-                            }
-                        }
-                    },
-                    onForceRefreshFromTelegram = { packId, onDone ->
-                        viewModel.forceRefreshPack(packId) { result ->
-                            onDone(
-                                when (result) {
-                                    is StickerPackRepository.ForceRefreshResult.UpToDate -> forceRefreshUpToDateMessage
-                                    is StickerPackRepository.ForceRefreshResult.UpdateAvailable -> forceRefreshUpdateFoundMessage
-                                    is StickerPackRepository.ForceRefreshResult.Failed -> result.reason
-                                },
-                            )
-                        }
-                    },
-                    onViewAllStickers = { navController.navigate(Routes.grid(it)) },
-                    onAddStickers = { id, items ->
-                        if (pack == null) return@PackDetailScreen
-                        viewModel.prepareMedia(
-                            purpose = MediaPreparationPurpose.PackDetailAdd(id),
-                            items = items,
-                        )
-                    },
-                    reconversionCheckInProgress = reconversionCheckPackId == pack?.id,
-                    onReconvert = viewModel::requestPackReconversion,
-                )
+                    }
+                }
             }
             composable(Routes.UpdateDiff) { entry ->
                 val id = entry.arguments?.getString("packId").orEmpty()

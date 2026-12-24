@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -568,6 +569,21 @@ internal fun PackListTitle(title: String, pinned: Boolean) {
     }
 }
 
+/** An open pack's card takes the same lavender as the app's other selections. */
+@Composable
+internal fun packCardColors(isOpen: Boolean) = CardDefaults.cardColors(
+    containerColor = if (isOpen) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant
+    },
+)
+
+/** Says so to a screen reader too. Set on the open card alone, because even a
+ * false value makes every other card announce itself as unchecked. */
+internal fun Modifier.markedOpen(isOpen: Boolean): Modifier =
+    if (isOpen) semantics { selected = true } else this
+
 @Composable
 fun PackListCard(
     pack: StickerPack,
@@ -579,14 +595,16 @@ fun PackListCard(
     onDisableUpdates: () -> Unit = {},
     activeProgress: Float? = null,
     partNumber: Int? = null,
+    /** Open in the pane beside the list. */
+    isOpen: Boolean = false,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().markedOpen(isOpen),
         shape = RoundedCornerShape(25.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = packCardColors(isOpen),
     ) {
         Row(
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),

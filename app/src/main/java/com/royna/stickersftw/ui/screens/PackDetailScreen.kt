@@ -99,6 +99,8 @@ fun PackDetailScreen(
     onAddStickers: (packId: String, items: List<PickedMediaItem>) -> Unit = { _, _ -> },
     reconversionCheckInProgress: Boolean = false,
     onReconvert: (String) -> Unit = {},
+    /** False beside the list, which there is no need to go back to. */
+    showBack: Boolean = true,
 ) {
     val context = LocalContext.current
     var showDeleteTelegramConfirm by remember { mutableStateOf(false) }
@@ -150,8 +152,10 @@ fun PackDetailScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.pack_detail_view_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    if (showBack) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                        }
                     }
                 },
                 actions = {
