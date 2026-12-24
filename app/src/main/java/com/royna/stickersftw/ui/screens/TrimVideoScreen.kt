@@ -4,18 +4,14 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MusicNote
@@ -55,6 +51,7 @@ import androidx.media3.ui.compose.PlayerSurface
 import com.royna.stickersftw.R
 import com.royna.stickersftw.ui.VideoRange
 import com.royna.stickersftw.ui.adjustVideoRange
+import com.royna.stickersftw.ui.components.PreviewWithControls
 import com.royna.stickersftw.ui.theme.appButtonColors
 import kotlinx.coroutines.delay
 
@@ -164,115 +161,110 @@ fun TrimVideoScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                // The preview alone can fill a short screen, and the button
-                // below it is the only way forward.
-                .verticalScroll(rememberScrollState())
-                .padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = stringResource(
-                    if (audioOnly) R.string.trim_sound_body else R.string.trim_body,
-                    formatTime(durationMs),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(18.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    // There is nothing to see in a sound.
-                    .aspectRatio(if (audioOnly) 2.4f else 1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (audioOnly) {
-                    Icon(
-                        Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(56.dp),
-                    )
-                } else {
-                    PlayerSurface(
-                        player = player,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING) {
-                    CircularProgressIndicator()
-                }
+        PreviewWithControls(
+            // There is nothing to see in a sound.
+            previewAspectRatio = if (audioOnly) 2.4f else 1f,
+            modifier = Modifier.padding(padding),
+            instructions = {
                 Text(
-                    text = stringResource(R.string.trim_preview_time, formatTime(playheadMs)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(10.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(8.dp),
+                    text = stringResource(
+                        if (audioOnly) R.string.trim_sound_body else R.string.trim_body,
+                        formatTime(durationMs),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(18.dp))
+            },
+            preview = { previewModifier ->
+                Box(
+                    modifier = previewModifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (audioOnly) {
+                        Icon(
+                            Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(56.dp),
                         )
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
-
-            Spacer(Modifier.height(18.dp))
-            RangeSlider(
-                value = selectedStart.toFloat()..selectedEnd.toFloat(),
-                onValueChange = { requested ->
-                    val adjusted = adjustVideoRange(
-                        current = selection,
-                        requestedStartMs = requested.start.toLong(),
-                        requestedEndMs = requested.endInclusive.toLong(),
-                        sourceDurationMs = durationMs,
+                    } else {
+                        PlayerSurface(
+                            player = player,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_BUFFERING) {
+                        CircularProgressIndicator()
+                    }
+                    Text(
+                        text = stringResource(R.string.trim_preview_time, formatTime(playheadMs)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(10.dp)
+                            .background(
+                                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        style = MaterialTheme.typography.labelMedium,
                     )
-                    selectedStart = adjusted.startMs
-                    selectedEnd = adjusted.endMs
-                },
-                valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
-                enabled = durationMs > 500L,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = formatTime(selectedStart),
-                    style = MaterialTheme.typography.labelLarge,
+                }
+            },
+            controls = {
+                Spacer(Modifier.height(18.dp))
+                RangeSlider(
+                    value = selectedStart.toFloat()..selectedEnd.toFloat(),
+                    onValueChange = { requested ->
+                        val adjusted = adjustVideoRange(
+                            current = selection,
+                            requestedStartMs = requested.start.toLong(),
+                            requestedEndMs = requested.endInclusive.toLong(),
+                            sourceDurationMs = durationMs,
+                        )
+                        selectedStart = adjusted.startMs
+                        selectedEnd = adjusted.endMs
+                    },
+                    valueRange = 0f..durationMs.toFloat().coerceAtLeast(1f),
+                    enabled = durationMs > 500L,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatTime(selectedStart),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        text = formatTime(selectedEnd),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
                 Text(
-                    text = formatTime(selectedEnd),
-                    style = MaterialTheme.typography.labelLarge,
+                    text = stringResource(
+                        R.string.trim_selected_duration,
+                        formatTime(selectedEnd - selectedStart),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            Text(
-                text = stringResource(
-                    R.string.trim_selected_duration,
-                    formatTime(selectedEnd - selectedStart),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
-            Spacer(Modifier.height(22.dp))
-            Button(
-                onClick = { onConfirm(selectedStart, selectedEnd - selectedStart) },
-                colors = appButtonColors(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.trim_confirm))
-            }
-        }
+                Spacer(Modifier.height(22.dp))
+                Button(
+                    onClick = { onConfirm(selectedStart, selectedEnd - selectedStart) },
+                    colors = appButtonColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.trim_confirm))
+                }
+            },
+        )
     }
 }
 
