@@ -752,7 +752,13 @@ private fun StickerEditorSheet(
                 }
                 if (!item.canEditVisual) {
                     Text(
-                        stringResource(R.string.sticker_editor_visual_unavailable),
+                        stringResource(
+                            if (item.isSourceElsewhere) {
+                                R.string.sticker_editor_visual_elsewhere
+                            } else {
+                                R.string.sticker_editor_visual_unavailable
+                            },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

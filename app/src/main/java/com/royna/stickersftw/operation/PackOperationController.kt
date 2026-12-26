@@ -28,7 +28,24 @@ object PackOperationController {
         return !current.isRunning || current.packId == packId
     }
 
-    val isRunning: Boolean get() = _state.value.isRunning
+    private val _download = MutableStateFlow(ConversionUiState())
+
+    /** The pack sync is downloading, if any. Kept out of [state], which also
+     * holds the result of what the user last started until they have seen it,
+     * and out of [canStart], because a download steps aside for the user. */
+    val download: StateFlow<ConversionUiState> = _download.asStateFlow()
+
+    val isRunning: Boolean get() = _state.value.isRunning || _download.value.isRunning
+
+    /** Whether something the user asked for is running. */
+    val isBusyForUser: Boolean get() = _state.value.isRunning
+
+    fun isRunningOn(packId: String): Boolean =
+        listOf(_state.value, _download.value).any { it.isRunning && it.packId == packId }
+
+    fun publishDownload(state: ConversionUiState) {
+        _download.value = state
+    }
 
     fun publish(state: ConversionUiState) {
         _state.value = state
