@@ -46,6 +46,7 @@
     <string name="status_dash" translatable="false">—</string>
 
     <!-- Pack status chip -->
+    <string name="pack_status_waiting">Waiting to download</string>
     <string name="pack_status_building">Building</string>
     <string name="pack_status_downloading">Downloading</string>
     <string name="pack_status_converting">Converting</string>
@@ -60,7 +61,7 @@
     <string name="pack_part_number">Part %1$d</string>
     <!-- %1$s is the localized number of saved parts, %2$s the total sticker count. -->
     <string name="pack_parts_summary">%1$s · %2$s</string>
-    <string name="pack_created_here">Created here</string>
+    <string name="pack_created_here">Created by you</string>
     <!-- Tag on a pack imported from hand-picked stickers. Keep it to one short word. -->
     <string name="pack_custom_tag">Custom</string>
     <string name="pack_part_failed">Part failed</string>
@@ -166,6 +167,45 @@
     <string name="settings_section_pack_updates">PACK UPDATES</string>
     <string name="settings_pack_updates_body">Check imported packs for updates when refreshing My Packs</string>
     <string name="settings_section_connection">CONNECTION</string>
+    <string name="settings_section_sync">SYNC ACROSS DEVICES</string>
+    <string name="sync_off_body">Keep the same packs on all your devices, using your own Google Drive. Packs from Telegram are saved as links and downloaded again on each device. Packs you make are saved as finished stickers. The app can only see its own hidden folder in your Drive.</string>
+    <string name="action_sync_turn_on">Turn on with Google Drive</string>
+    <string name="action_sync_sign_in_again">Sign in again</string>
+    <string name="action_sync_now">Sync now</string>
+    <string name="action_sync_turn_off">Turn off on this device</string>
+    <string name="action_sync_delete">Delete the Drive copy</string>
+    <string name="sync_running">Syncing…</string>
+    <string name="sync_never">Not synced yet</string>
+    <string name="sync_just_now">Synced just now</string>
+    <!-- %1$s is a relative time such as "5 minutes ago". -->
+    <string name="sync_last">Synced %1$s</string>
+    <!-- %1$s is when it last synced, %2$s a size such as "12 MB". -->
+    <string name="sync_status">%1$s, %2$s in Drive</string>
+    <plurals name="sync_waiting">
+        <item quantity="one">%1$d pack to download from Telegram</item>
+        <item quantity="other">%1$d packs to download from Telegram</item>
+    </plurals>
+    <string name="sync_mobile_data">Sync and download over mobile data too</string>
+    <string name="sync_delete_title">Delete the Drive copy?</string>
+    <string name="sync_delete_body">Sync turns off on all your devices. Each device keeps the packs it already has.</string>
+    <string name="sync_delete_pack_title">Delete from all your devices?</string>
+    <string name="sync_delete_pack_body">\"%1$s\" is synced, so it will also be deleted from your other devices.</string>
+    <string name="sync_problem_sign_in">Google needs you to sign in again before packs can sync.</string>
+    <string name="sync_problem_full">Your Google Drive is full, so new packs aren\'t being saved.</string>
+    <string name="sync_problem_not_configured">Google Drive isn\'t set up for this build of the app.</string>
+    <string name="sync_problem_offline">Couldn\'t reach Google Drive. The app will try again.</string>
+    <string name="sync_problem_newer_app">Some packs were saved by a newer version of the app. Update this device to get them.</string>
+    <string name="sync_problem_turned_off">Sync was turned off because the Drive copy was deleted from another device.</string>
+    <string name="sync_problem_unexpected">Sync stopped because of an unexpected problem. Try Sync now.</string>
+    <string name="sync_error_not_allowed">Sync needs permission to use its folder in your Google Drive.</string>
+    <string name="sync_error_unsupported">Sync needs Google Play services, which this device doesn\'t have.</string>
+    <!-- %1$s is an error code and Google's own explanation. -->
+    <string name="sync_error_google">Google sign-in didn\'t work (%1$s).</string>
+    <string name="sync_turned_on">Sync is on</string>
+    <string name="sync_download_body">This pack is on another of your devices. It will be downloaded from Telegram shortly.</string>
+    <string name="action_sync_download_now">Download now</string>
+    <string name="sync_push_elsewhere">Some stickers here were made from videos on another device. Publish this pack to Telegram from that device.</string>
+    <string name="sticker_editor_visual_elsewhere">The original video is on the device this sticker was made on. Edit the crop or range there, or replace the sticker here.</string>
     <string name="settings_ping_tests_body">Test the server connection before saving its URL, and show live status on the Convert page</string>
     <string name="settings_section_theme">THEME</string>
     <string name="theme_system">System</string>

@@ -130,6 +130,7 @@ fun PackStatusChip(
     modifier: Modifier = Modifier,
 ) {
     val (label, color) = when (status) {
+        PackStatus.Waiting -> stringResource(R.string.pack_status_waiting) to MaterialTheme.colorScheme.outline
         PackStatus.Building -> stringResource(R.string.pack_status_building) to MaterialTheme.colorScheme.outline
         PackStatus.Downloading -> stringResource(R.string.pack_status_downloading) to TelegramBlue
         PackStatus.Converting -> stringResource(R.string.pack_status_converting) to TelegramBlue

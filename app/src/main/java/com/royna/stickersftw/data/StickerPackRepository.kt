@@ -61,6 +61,7 @@ import com.royna.stickersftw.network.TelegramBackendProvider
 import com.royna.stickersftw.network.dto.StickerDto
 import com.royna.stickersftw.network.dto.StickerSetDto
 import com.royna.stickersftw.network.retryTransientErrors
+import com.royna.stickersftw.sync.TelegramContent
 import com.royna.stickersftw.whatsapp.StickerContentProvider
 import com.royna.stickersftw.whatsapp.WhatsAppContract
 import com.royna.stickersftw.whatsapp.WhatsAppIntents
@@ -132,13 +133,13 @@ data class ForkPackResult(
  * manually (no DI framework), mirroring the existing SettingsRepository. */
 class StickerPackRepository(
     private val appContext: Context,
+    private val database: AppDatabase = AppDatabase.getInstance(appContext),
     /** Whether the named WhatsApp client can be given sounds. Replaceable
      * because the answer otherwise depends on what the device has installed. */
     private val playsSounds: (packageName: String) -> Boolean = {
         WhatsAppSoundSupport.isSupportedBy(appContext, it)
     },
 ) {
-    private val database = AppDatabase.getInstance(appContext)
     private val packDao: PackDao = database.packDao()
     private val stickerDao: StickerDao = database.stickerDao()
     private val pendingEditMutex = Mutex()
@@ -167,6 +168,7 @@ class StickerPackRepository(
                 ?.mapNotNull { sticker ->
                     sticker.convertedWhatsappPath?.let { path ->
                         val type = sticker.mediaType()
+                        val isSourceElsewhere = packWithStickers.pack.isMissingSourceOf(sticker)
                         StickerGridItem(
                             rowId = sticker.rowId,
                             position = sticker.position,
@@ -174,7 +176,8 @@ class StickerPackRepository(
                             emoji = sticker.emojis,
                             isVideo = type == StickerMediaType.Video,
                             isTray = packWithStickers.pack.trayStickerRowId == sticker.rowId,
-                            canEditVisual = type != StickerMediaType.AnimatedLottie,
+                            canEditVisual = type != StickerMediaType.AnimatedLottie && !isSourceElsewhere,
+                            isSourceElsewhere = isSourceElsewhere,
                             sound = sticker.sound(),
                         )
                     }
@@ -1671,6 +1674,59 @@ class StickerPackRepository(
         failImport(packId, error.operationMessage(R.string.err_import_failed))
     }.flowOn(Dispatchers.IO)
 
+    /** Imports the same stickers another of the user's devices has, from the
+     * link and selection sync carried over.
+     *
+     * Follows [applyPackUpdate] in what it selects: a plain part is cut from
+     * the set as it is today, while a picked or split pack keeps exactly the
+     * stickers it named. A type split was already decided on the other
+     * device, so this never asks. */
+    fun importFromOtherDevice(
+        packId: String,
+        backendConfig: TelegramBackendConfig,
+        content: TelegramContent,
+        bias: ConversionBias = ConversionBias.Auto,
+    ): Flow<PackOperationProgress> = flow {
+        val input = content.source.takeIf { extractShortName(it).equals(content.setName, ignoreCase = true) }
+            ?: content.setName
+        val fetched = fetchStickerSet(packId, backendConfig, input) ?: return@flow
+        val (shortNameInput, setDto) = fetched
+        val partRanges = PackConversionPlanner.computePartRanges(setDto.stickers.size)
+        val stickerDtos: List<StickerDto>
+        val titleSuffix: String
+        if (content.part >= 0) {
+            if (content.part !in partRanges.indices) {
+                failImport(packId, appContext.getString(R.string.err_invalid_part))
+                return@flow
+            }
+            stickerDtos = setDto.stickers.slice(partRanges[content.part])
+            titleSuffix = partTitleSuffix(content.part, partRanges.size)
+        } else {
+            val selection = content.selection.toSet()
+            stickerDtos = setDto.stickers.filter { SourceSignature.matchesAnyStoredIdentity(it, selection) }
+            val ofPart = content.sourcePart?.takeIf { it in partRanges.indices }
+                ?.let { partTitleSuffix(it, partRanges.size) }.orEmpty()
+            titleSuffix = when {
+                content.sourcePart == null -> appContext.getString(R.string.pack_custom_suffix)
+                else -> ofPart
+            } + if (content.part == ANIMATED_SPLIT_PART_INDEX) {
+                appContext.getString(R.string.pack_animated_suffix)
+            } else {
+                ""
+            }
+        }
+        if (stickerDtos.size !in SizeBudget.MIN_STICKERS..SizeBudget.MAX_STICKERS) {
+            failImport(packId, appContext.getString(R.string.err_reimport_selection_missing))
+            return@flow
+        }
+        convertAndPersistImportedPack(
+            packId, backendConfig, input, shortNameInput, setDto, stickerDtos,
+            titleSuffix, content.part, bias, sourcePartIndex = content.sourcePart ?: content.part.takeIf { it >= 0 },
+        )
+    }.catch { error ->
+        failImport(packId, error.operationMessage(R.string.err_import_failed))
+    }.flowOn(Dispatchers.IO)
+
     /** Resolves each sticker's displayable thumbnail URL -- instant for the
      * server backend, a `getFile` round trip per sticker for the bot-token
      * backend. Only call this when a thumbnail grid is actually about to be
@@ -1815,6 +1871,7 @@ class StickerPackRepository(
         partIndex: Int = 0,
         bias: ConversionBias = ConversionBias.Auto,
         onMixedPack: suspend (animated: Int, static: Int) -> Boolean = { _, _ -> false },
+        sourcePartIndex: Int? = partIndex.takeIf { it >= 0 },
     ) {
         val existing = packDao.getPack(packId)
         if (existing?.status == PackStatus.Ready.name) {
@@ -1831,7 +1888,7 @@ class StickerPackRepository(
                 titleSuffix = titleSuffix,
                 bias = bias,
                 committedImportPartIndex = partIndex,
-                committedSourcePartIndex = partIndex.takeIf { it >= 0 },
+                committedSourcePartIndex = sourcePartIndex,
                 legacyAnimatedSiblingId = null,
             )
         }
@@ -1868,7 +1925,7 @@ class StickerPackRepository(
                 updateAvailable = false,
                 updateCheckEnabled = existing?.updateCheckEnabled ?: true,
                 importPartIndex = partIndex,
-                sourcePartIndex = partIndex.takeIf { it >= 0 },
+                sourcePartIndex = sourcePartIndex,
                 // Carried over rather than reset: this row is being rebuilt
                 // under an id WhatsApp may already have cached. finalizePackReady
                 // moves it once the new content is actually on disk.
@@ -2395,6 +2452,13 @@ class StickerPackRepository(
             // stickers. Appending current rows to a stale set would silently
             // mix two local revisions, so enforce the UI rule here too.
             emit(PackOperationProgress.Failed(appContext.getString(R.string.err_telegram_set_out_of_date)))
+            return@flow
+        }
+
+        if (pushToTelegram && stickers.any { pack.isMissingSourceOf(it) }) {
+            // Telegram gets its own conversion of each source. Going on
+            // without some of them would publish half a pack.
+            emit(PackOperationProgress.Failed(appContext.getString(R.string.sync_push_elsewhere)))
             return@flow
         }
 
@@ -3194,8 +3258,14 @@ class StickerPackRepository(
             requiresLocalRemix = pack.origin == PackOrigin.Imported.name ||
                 pack.sourceUrl != null ||
                 pack.sourceSignature != null,
+            hasSourcesElsewhere = sortedStickers.any { pack.isMissingSourceOf(it) },
         )
     }
+
+    /** Sync brings a sticker's finished picture, not the video behind it. */
+    private fun PackEntity.isMissingSourceOf(sticker: StickerEntity): Boolean =
+        origin == PackOrigin.Created.name && sticker.convertedWhatsappPath != null &&
+            sticker.originalFilePath == null && sticker.sourceLocalUri == null
 
     private fun partTitleSuffix(partIndex: Int, count: Int): String =
         if (count > 1) appContext.getString(R.string.pack_part_suffix, partIndex + 1, count) else ""

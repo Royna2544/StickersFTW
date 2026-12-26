@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.PaddingValues
@@ -58,12 +59,15 @@ import com.royna.stickersftw.data.ForkPackResult
 import com.royna.stickersftw.data.model.PackUpdateDiffResult
 import com.royna.stickersftw.model.InstalledAppsState
 import com.royna.stickersftw.model.PackOrigin
+import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
 import com.royna.stickersftw.ui.AppViewModel
 import com.royna.stickersftw.ui.CreatePackSubmissionResult
 import com.royna.stickersftw.ui.ImportPreviewUiState
 import com.royna.stickersftw.ui.MediaPreparationPurpose
+import com.royna.stickersftw.ui.components.DeleteSyncedPackDialog
 import com.royna.stickersftw.ui.components.DuplicatePackOverwriteDialog
+import com.royna.stickersftw.ui.components.SyncSection
 import com.royna.stickersftw.ui.components.ListDetailPanes
 import com.royna.stickersftw.ui.components.WhatsappBlockedDialog
 import com.royna.stickersftw.ui.components.ExpandableActionFab
@@ -92,6 +96,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.yield
+
+/** A pack the user is being asked about, and where to go once it is gone. */
+private class PackDeletion(val packId: String, val title: String, val onDeleted: () -> Unit)
 
 private object Routes {
     const val Convert = "convert"
@@ -203,6 +210,10 @@ fun StickersFtwApp(
     val currentPackIds = packs.map(StickerPack::id)
     val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
     val conversion by viewModel.conversion.collectAsStateWithLifecycle()
+    val download by viewModel.download.collectAsStateWithLifecycle()
+    val sync by viewModel.sync.collectAsStateWithLifecycle()
+    val isSigningIn by viewModel.isSigningIn.collectAsStateWithLifecycle()
+    val signInScreen by viewModel.signInScreen.collectAsStateWithLifecycle()
     val importPreview by viewModel.importPreview.collectAsStateWithLifecycle()
     val customSelection by viewModel.customSelection.collectAsStateWithLifecycle()
     val customPickerThumbnails by viewModel.customPickerThumbnails.collectAsStateWithLifecycle()
@@ -247,6 +258,7 @@ fun StickersFtwApp(
     // what makes it able to play sticker sounds.
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshInstalledApps()
+        viewModel.onAppVisible()
         onPauseOrDispose { }
     }
 
@@ -556,6 +568,42 @@ fun StickersFtwApp(
             modifier = fabModifier,
         )
     }
+    val signInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        viewModel.finishSyncSignIn(it.data)
+    }
+    LaunchedEffect(signInScreen) {
+        signInScreen?.let { screen ->
+            viewModel.consumeSignInScreen()
+            signInLauncher.launch(IntentSenderRequest.Builder(screen).build())
+        }
+    }
+
+    // Without sync a pack is only ever on this device, and deleting it stays
+    // the single tap it has always been. One still waiting to be downloaded
+    // is only taken off this device's list.
+    var deletion by remember { mutableStateOf<PackDeletion?>(null) }
+    fun deletePack(id: String, onDeleted: () -> Unit = {}) {
+        val pack = packs.firstOrNull { it.id == id }
+        val request = PackDeletion(id, pack?.displayTitle.orEmpty(), onDeleted)
+        if (sync.saved.isOn && pack?.status == PackStatus.Ready) {
+            deletion = request
+        } else {
+            viewModel.deletePack(id)
+            onDeleted()
+        }
+    }
+    deletion?.let { request ->
+        DeleteSyncedPackDialog(
+            packTitle = request.title,
+            onConfirm = {
+                deletion = null
+                viewModel.deletePack(request.packId)
+                request.onDeleted()
+            },
+            onCancel = { deletion = null },
+        )
+    }
+
     // Shown as a destination of its own, or beside My Packs.
     val packDetail: @Composable (String?, Boolean, () -> Unit) -> Unit = { id, showBack, onClose ->
         val pack = packs.firstOrNull { it.id == id }
@@ -566,10 +614,9 @@ fun StickersFtwApp(
             onBack = onClose,
             showBack = showBack,
             onTogglePinned = viewModel::togglePinned,
-            onDelete = {
-                viewModel.deletePack(it)
-                onClose()
-            },
+            onDelete = { deletePack(it, onClose) },
+            onDownloadNow = viewModel::downloadNow,
+            downloadProgress = download.progress.takeIf { download.isRunning && download.packId == id },
             onBuildWhatsappIntent = {
                 pack?.let { viewModel.addToWhatsappIntent(it.id, it.title, useBusinessWhatsapp) }
             },
@@ -701,7 +748,7 @@ fun StickersFtwApp(
                                 if (isTwoPane) openBeside(it) else navController.navigate(Routes.detail(it))
                             },
                             onTogglePinned = viewModel::togglePinned,
-                            onDeletePack = viewModel::deletePack,
+                            onDeletePack = { deletePack(it) },
                             isRefreshing = isRefreshingPacks,
                             onRefresh = viewModel::refreshMyPacks,
                             onRequestUpdate = { packId ->
@@ -721,6 +768,7 @@ fun StickersFtwApp(
                             endPadding = if (isTwoPane) 6.dp else 22.dp,
                             openPackId = openPackId.takeIf { isTwoPane },
                             activeConversion = conversion,
+                            activeDownload = download,
                             onResumeConversion = { navController.navigate(Routes.conversion(it)) },
                         )
                         if (isTwoPane) {
@@ -772,6 +820,18 @@ fun StickersFtwApp(
                     onSetUpdateChecksEnabled = viewModel::setUpdateChecksEnabled,
                     onSetPingTestsEnabled = viewModel::setPingTestsEnabled,
                     contentPadding = scaffoldPadding,
+                    syncSection = {
+                        SyncSection(
+                            state = sync,
+                            isSigningIn = isSigningIn,
+                            onTurnOn = viewModel::turnOnSync,
+                            onSignInAgain = viewModel::renewSyncSignIn,
+                            onSyncNow = viewModel::syncNow,
+                            onSetUseMobileData = viewModel::setSyncUsesMobileData,
+                            onTurnOff = viewModel::turnOffSync,
+                            onDeleteCloudCopy = viewModel::deleteCloudCopy,
+                        )
+                    },
                 )
             }
             composable(Routes.Import) {

@@ -1,6 +1,7 @@
 package com.royna.stickersftw.ui
 
 import android.app.Application
+import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -41,6 +42,10 @@ import com.royna.stickersftw.operation.MixedPackQuestion
 import com.royna.stickersftw.operation.PackOperationController
 import com.royna.stickersftw.operation.PackOperationRequest
 import com.royna.stickersftw.operation.PackOperationService
+import com.royna.stickersftw.sync.DriveAuthorization
+import com.royna.stickersftw.sync.PackSync
+import com.royna.stickersftw.sync.SyncUiState
+import com.royna.stickersftw.ui.components.messageRes
 import com.royna.stickersftw.whatsapp.WhatsAppContract
 import com.royna.stickersftw.whatsapp.WhatsAppSoundSupport
 import java.util.UUID
@@ -278,6 +283,7 @@ class AppViewModel(
 ) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val packRepository = StickerPackRepository(application)
+    private val packSync = PackSync.get(application)
     private val createSubmissionGate = CreateSubmissionGate()
 
     // Prefer the official clients in this order before checking third-party apps.
@@ -314,6 +320,12 @@ class AppViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = emptyList(),
+    )
+
+    val sync: StateFlow<SyncUiState> = packSync.state.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = SyncUiState(),
     )
 
     private val sharedMediaDelivery = SharedMediaDeliveryGate()
@@ -381,6 +393,9 @@ class AppViewModel(
     /** One-shot: set when a download/conversion/publish was rejected because
      * a different pack's operation is already running -- Telegram/the server
      * flood-limits concurrent requests, so only one pack may run at a time. */
+    /** The pack sync is downloading in the background, if any. */
+    val download: StateFlow<ConversionUiState> = PackOperationController.download
+
     private val _busyMessage = MutableStateFlow<String?>(null)
     val busyMessage: StateFlow<String?> = _busyMessage.asStateFlow()
 
@@ -488,6 +503,7 @@ class AppViewModel(
                 packRepository.failInterruptedOperations().forEach { packId ->
                     PackOperationNotifier.cancel(getApplication(), packId)
                 }
+                packSync.resumeInterruptedDownloads()
             }
         }
     }
@@ -665,7 +681,7 @@ class AppViewModel(
         ) {
             return
         }
-        if (PackOperationController.isRunning) {
+        if (PackOperationController.isBusyForUser) {
             _busyMessage.value = getApplication<Application>().getString(R.string.err_operation_already_running)
             return
         }
@@ -849,7 +865,10 @@ class AppViewModel(
                     sibling.title == base.title + animatedSuffix
             }
         }
-        if (matches.size > 1 || hasLegacySplitSibling) {
+        // Sync can bring several picks from one set, each a pack of its own.
+        // There is no telling which a new pick would replace, so it is added.
+        val hasSeveralPicks = matches.size > 1 && partIndex == StickerPackRepository.CUSTOM_PART_INDEX
+        if ((matches.size > 1 && !hasSeveralPicks) || hasLegacySplitSibling) {
             _busyMessage.value = getApplication<Application>().getString(
                 R.string.err_split_part_duplicate_import,
             )
@@ -892,7 +911,7 @@ class AppViewModel(
         addToWhatsapp: Boolean,
         onResult: (CreatePackSubmissionResult) -> Unit,
     ): Boolean {
-        val operationAvailable = !PackOperationController.isRunning
+        val operationAvailable = !PackOperationController.isBusyForUser
         if (!createSubmissionGate.tryAccept(operationAvailable)) {
             if (!operationAvailable) {
                 _busyMessage.value = getApplication<Application>().getString(R.string.err_operation_already_running)
@@ -961,6 +980,7 @@ class AppViewModel(
      * Telegram. A second refresh is ignored while one is in flight. */
     fun refreshMyPacks() {
         if (_isRefreshingPacks.value) return
+        if (sync.value.saved.isOn) packSync.refresh()
         viewModelScope.launch {
             _isRefreshingPacks.value = true
             try {
@@ -1065,7 +1085,7 @@ class AppViewModel(
         packRepository.discardUnmodifiedLocalRemix(packId)
 
     fun ensureEditorOperationAvailable(): Boolean {
-        if (!PackOperationController.isRunning) return true
+        if (!PackOperationController.isBusyForUser) return true
         _busyMessage.value = getApplication<Application>().getString(R.string.err_operation_already_running)
         return false
     }
@@ -1091,6 +1111,78 @@ class AppViewModel(
 
     suspend fun finalizeLastPackEdit(packId: String) {
         packRepository.finalizeLastPackEdit(packId)
+    }
+
+    // ---- Sync across devices ----------------------------------------------
+
+    /** Google's screen for choosing an account and allowing access. */
+    private val _signInScreen = MutableStateFlow<PendingIntent?>(null)
+    val signInScreen: StateFlow<PendingIntent?> = _signInScreen.asStateFlow()
+
+    private val _isSigningIn = MutableStateFlow(false)
+    val isSigningIn: StateFlow<Boolean> = _isSigningIn.asStateFlow()
+
+    fun onAppVisible() {
+        viewModelScope.launch { packSync.onAppVisible() }
+    }
+
+    fun turnOnSync() = signIn { packSync.signIn(sameAccount = false) }
+
+    fun renewSyncSignIn() = signIn { packSync.signIn(sameAccount = true) }
+
+    fun finishSyncSignIn(answer: Intent?) = signIn { packSync.finishSignIn(answer) }
+
+    fun consumeSignInScreen() {
+        _signInScreen.value = null
+    }
+
+    private fun signIn(step: suspend () -> PackSync.SignInStep) {
+        _isSigningIn.value = true
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val message: String? = when (val result = step()) {
+                is PackSync.SignInStep.AskUser -> {
+                    // Still signing in until the answer comes back.
+                    _signInScreen.value = result.screen
+                    return@launch
+                }
+                PackSync.SignInStep.Done -> app.getString(R.string.sync_turned_on)
+                is PackSync.SignInStep.DriveFailed -> app.getString(result.problem.messageRes())
+                is PackSync.SignInStep.Failed -> when (result.reason) {
+                    DriveAuthorization.Reason.Cancelled -> null
+                    DriveAuthorization.Reason.NotAllowed -> app.getString(R.string.sync_error_not_allowed)
+                    DriveAuthorization.Reason.Offline -> app.getString(R.string.sync_problem_offline)
+                    DriveAuthorization.Reason.NotRegistered -> app.getString(R.string.sync_problem_not_configured)
+                    DriveAuthorization.Reason.Unsupported -> app.getString(R.string.sync_error_unsupported)
+                    DriveAuthorization.Reason.Unexpected -> app.getString(R.string.sync_error_google, result.detail)
+                }
+            }
+            _isSigningIn.value = false
+            _busyMessage.value = message
+        }
+    }
+
+    fun syncNow() = packSync.syncNow()
+
+    fun setSyncUsesMobileData(allowed: Boolean) {
+        viewModelScope.launch { packSync.setUseMobileData(allowed) }
+    }
+
+    fun turnOffSync() {
+        viewModelScope.launch { packSync.turnOff() }
+    }
+
+    fun deleteCloudCopy() {
+        viewModelScope.launch {
+            packSync.deleteCloudCopy()?.let { problem ->
+                _busyMessage.value = getApplication<Application>().getString(problem.messageRes())
+            }
+        }
+    }
+
+    /** Moves a pack that is waiting to be downloaded to the front. */
+    fun downloadNow(packId: String) {
+        start(PackOperationRequest.Download(packId, packs.value.firstOrNull { it.id == packId }?.title.orEmpty()))
     }
 
     // ---- Retained ACTION_SEND intake ---------------------------------
