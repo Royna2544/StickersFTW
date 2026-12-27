@@ -166,10 +166,19 @@ internal class SyncPackStore(
             return LocalPack(pack, rows, telegram, null, files, images, soundBlobs)
         }
 
-        val shown = rows.filter { it.convertedWhatsappPath != null }
+        // Stickers without a WhatsApp file failed to convert and are not
+        // shown, unless the whole pack was only ever meant for Telegram.
+        val shown = rows.filter { it.convertedWhatsappPath != null }.ifEmpty {
+            rows.takeIf { pack.telegramSetName != null }.orEmpty()
+        }
         if (shown.isEmpty()) return null
         val stickers = shown.map { row ->
-            val image = blobAt(row.convertedWhatsappPath!!) ?: return null
+            val path = row.convertedWhatsappPath ?: return@map CreatedSticker(
+                emojis = row.emojis,
+                moving = row.isMoving(),
+                onTelegram = row.convertedTelegramPath != null,
+            )
+            val image = blobAt(path) ?: return null
             val (readable, sound) = soundOf(row)
             if (!readable) return null
             images[row.rowId] = image
@@ -247,13 +256,20 @@ internal class SyncPackStore(
             val reusable = expected?.rows.orEmpty()
                 .filter { it.rowId in expected!!.images }
                 .groupByTo(mutableMapOf()) { expected!!.images.getValue(it.rowId) }
+            val reusableWithoutImage = expected?.rows.orEmpty()
+                .filterTo(mutableListOf()) { it.convertedWhatsappPath == null }
             val rows = content.stickers.mapIndexed { index, sticker ->
-                val kept = reusable[sticker.image]?.removeFirstOrNull()
-                val image = kept?.convertedWhatsappPath
-                    ?: obtain(sticker.image, File(directory, "converted/$index-$token.webp"), isImage = true)
+                val kept = if (sticker.image != null) {
+                    reusable[sticker.image]?.removeFirstOrNull()
+                } else {
+                    reusableWithoutImage.removeFirstOrNull()
+                }
+                val image = kept?.convertedWhatsappPath ?: sticker.image?.let {
+                    obtain(it, File(directory, "converted/$index-$token.webp"), isImage = true)
+                }
                 // A finished still can be cropped again like any picture. One
                 // frame of a moving sticker cannot stand in for its video.
-                val original = if (kept != null || sticker.moving) {
+                val original = if (kept != null || sticker.moving || image == null) {
                     null
                 } else {
                     File(directory, "original/$index-$token.bin").also {
@@ -272,12 +288,14 @@ internal class SyncPackStore(
                         else -> base.convertedTelegramPath ?: File(directory, "telegram/$index-$token.bin").path
                     },
                     soundPath = when {
+                        // Not part of what a sticker without a picture says.
+                        sticker.image == null -> base.soundPath
                         sticker.sound == null -> null
                         else -> keptSound
                             ?: obtain(sticker.sound.blob, soundFile(directory, "$index-$token"), isImage = false)
                     },
-                    soundSource = sticker.sound?.source,
-                    soundLabel = sticker.sound?.label,
+                    soundSource = if (sticker.image == null) base.soundSource else sticker.sound?.source,
+                    soundLabel = if (sticker.image == null) base.soundLabel else sticker.sound?.label,
                 )
             }
             val tray = content.tray?.let { blob ->
@@ -317,7 +335,7 @@ internal class SyncPackStore(
                     packDao.upsert(updated)
                     val keptIds = rows.map { it.rowId }.toSet()
                     val (dropped, failed) = expected?.rows.orEmpty().filter { it.rowId !in keptIds }
-                        .partition { it.rowId in expected!!.images }
+                        .partition { it.rowId in expected!!.images || content.isOnlyOnTelegram }
                     dropped.forEach { stickerDao.deleteByRowId(it.rowId) }
                     // Rows that never converted stay behind the visible ones.
                     failed.forEachIndexed { index, old -> stickerDao.upsert(old.copy(position = rows.size + index)) }
@@ -383,7 +401,7 @@ internal class SyncPackStore(
         updatedAtMillis = manifest.updatedAtMillis,
     )
 
-    private fun newRow(packId: String, sticker: CreatedSticker, image: String, original: File?) = StickerEntity(
+    private fun newRow(packId: String, sticker: CreatedSticker, image: String?, original: File?) = StickerEntity(
         packId = packId,
         remoteId = null,
         position = 0,

@@ -36,6 +36,9 @@ class FakeDrive : AutoCloseable {
     var loseAnswerTo = -1
     var isFull = false
 
+    /** Files of this name cannot be deleted for now. */
+    var refuseToDelete: String? = null
+
     /** Runs before a request whose kind matches is handled. */
     var before: ((kind: String) -> Unit)? = null
 
@@ -84,6 +87,8 @@ class FakeDrive : AutoCloseable {
             request.method == "GET" && path == "/drive/v3/files" -> list(request)
             request.method == "GET" -> synchronized(stored) { stored[id] }
                 ?.let { MockResponse.Builder().body(Buffer().write(it.content)).build() } ?: respond(404)
+            request.method == "DELETE" && refuseToDelete != null &&
+                files.any { it.id == id && it.name == refuseToDelete } -> respond(500)
             request.method == "DELETE" -> respond(if (synchronized(stored) { stored.remove(id) } != null) 204 else 404)
             request.method == "POST" -> {
                 if (isFull) {

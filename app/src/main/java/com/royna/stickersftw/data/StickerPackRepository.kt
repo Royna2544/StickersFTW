@@ -3264,7 +3264,8 @@ class StickerPackRepository(
 
     /** Sync brings a sticker's finished picture, not the video behind it. */
     private fun PackEntity.isMissingSourceOf(sticker: StickerEntity): Boolean =
-        origin == PackOrigin.Created.name && sticker.convertedWhatsappPath != null &&
+        origin == PackOrigin.Created.name &&
+            (sticker.convertedWhatsappPath != null || sticker.convertedTelegramPath != null) &&
             sticker.originalFilePath == null && sticker.sourceLocalUri == null
 
     private fun partTitleSuffix(partIndex: Int, count: Int): String =

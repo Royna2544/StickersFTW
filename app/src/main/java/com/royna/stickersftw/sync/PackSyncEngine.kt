@@ -40,17 +40,32 @@ internal class PackSyncEngine(
     /** The cloud folder, kept in step with what this run does to it. */
     private class Folder(listing: CloudListing) {
         val serverTimeMillis = listing.serverTimeMillis
-        val records: MutableMap<String, List<Record>> = listing.files
-            .mapNotNull { file -> CloudNames.parseManifest(file.name)?.let { it.key to Record(file, it.rev) } }
-            .groupBy({ it.first }, { it.second })
-            .toMutableMap()
+
+        /** One per revision, by pack. */
+        val records: MutableMap<String, List<Record>> = mutableMapOf()
+
+        /** Further copies of the same record, which an upload leaves when its
+         * answer is lost and it is sent again. */
+        val repeatedRecords = mutableListOf<CloudFile>()
         val blobs: MutableMap<String, CloudFile> = mutableMapOf()
         val duplicates = mutableListOf<CloudFile>()
         val turnedOff = listing.files.filter { it.name == CloudNames.TURNED_OFF }
         val bytes = listing.files.sumOf { it.size }
 
         init {
-            listing.files.sortedBy { it.createdAtMillis }.forEach { file ->
+            // Every device must keep the same copy of a repeated file, or two
+            // of them tidying at once could delete them all.
+            val files = listing.files.sortedWith(compareBy({ it.createdAtMillis }, { it.id }))
+            files.forEach { file ->
+                val name = CloudNames.parseManifest(file.name) ?: return@forEach
+                val known = records[name.key].orEmpty()
+                if (known.any { it.rev == name.rev }) {
+                    repeatedRecords += file
+                } else {
+                    records[name.key] = known + Record(file, name.rev)
+                }
+            }
+            files.forEach { file ->
                 val hash = CloudNames.parseBlob(file.name) ?: return@forEach
                 if (blobs.putIfAbsent(hash, file) != null) duplicates += file
             }
@@ -76,6 +91,7 @@ internal class PackSyncEngine(
     suspend fun run(): SyncReport {
         val folder = Folder(cloud.list())
         if (folder.turnedOff.isNotEmpty()) throw TurnedOffElsewhereException()
+        folder.repeatedRecords.inParallel { tidy { cloud.delete(it) } }
         store.dropMissingFiles()
         store.retryFailedDownloads()
         val entries = store.entries().associateByTo(mutableMapOf()) { it.key }
@@ -284,6 +300,18 @@ internal class PackSyncEngine(
         settings: PackSettings,
     ) {
         val manifest = checkNotNull(current.manifest)
+        if (manifest.created != null && local.created?.isOnlyOnTelegram == true) {
+            // Without pictures there is nothing to make a second pack of. The
+            // device that published it knows best what reached Telegram.
+            val publishedHere = local.rows.any { it.originalFilePath != null }
+            if (manifest.created.isOnlyOnTelegram && publishedHere) {
+                store.applySettings(local, settings)
+                save(key, reread(local.pack.id))
+            } else {
+                take(key, base, local, current, settings)
+            }
+            return
+        }
         if (manifest.created != null && local.created != null) {
             // Named after what is being copied, so that being interrupted
             // here and starting over does not make a second copy.
@@ -381,6 +409,7 @@ internal class PackSyncEngine(
         val copyKey = SyncPackStore.createdKey(copyId)
         if (copyKey in folder.records || store.row(copyKey) != null || store.hasPack(copyId)) return
         val content = checkNotNull(loser.created)
+        if (content.isOnlyOnTelegram) return
         val linkFree = winner.created?.telegramSetName != null || content.telegramSetName == null
         val title = conflictTitle(content.title)
         if (local != null && local.state.content == loser.contentHash) {
@@ -454,7 +483,7 @@ internal class PackSyncEngine(
         val known = store.row(key)
         val replaces = (before.map { it.rev } + listOfNotNull(known?.remoteRev)).distinct()
         val written = manifest.copy(
-            format = PackManifest.FORMAT,
+            format = manifest.neededFormat,
             key = key,
             rev = UUID.randomUUID().toString().replace("-", ""),
             replaces = replaces,

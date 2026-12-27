@@ -17,7 +17,7 @@ import java.security.MessageDigest
  * the artwork from Telegram itself. A created pack exists nowhere else, so its
  * finished stickers are stored next to the record as blobs. */
 data class PackManifest(
-    val format: Int = FORMAT,
+    val format: Int = 1,
     val key: String = "",
     val rev: String = "",
     val replaces: List<String> = emptyList(),
@@ -44,7 +44,7 @@ data class PackManifest(
             created?.let { content ->
                 content.tray?.let(::add)
                 content.stickers.forEach { sticker ->
-                    add(sticker.image)
+                    sticker.image?.let(::add)
                     sticker.sound?.let { add(it.blob) }
                 }
             }
@@ -57,12 +57,17 @@ data class PackManifest(
             (deleted || (telegram != null) != (created != null)) &&
             blobs.all { it.isValid } &&
             telegram?.setName?.let(SET_NAME::matches) != false &&
-            created?.stickers?.isNotEmpty() != false
+            created?.isValid() != false
+
+    /** The oldest format that can hold this, so that a device still on an
+     * older version is only turned away from what it could not read. */
+    val neededFormat: Int get() = if (created?.isOnlyOnTelegram == true) FORMAT else 1
 
     fun encode(): String = GSON.toJson(this)
 
     companion object {
-        const val FORMAT = 1
+        /** 2 added created packs that are only on Telegram. */
+        const val FORMAT = 2
         const val MIME_TYPE = "application/json"
 
         /** @return null when the text is damaged.
@@ -179,10 +184,20 @@ data class CreatedContent(
     /** Whether the Telegram set still shows this content. Null when the app
      * does not know, which it treats as an unfinished upload. */
     val telegramIsCurrent: Boolean? = null,
-)
+) {
+    /** Published to Telegram without being made for WhatsApp. The app has no
+     * finished picture of such stickers to save or show, so what travels is
+     * what it lists: the pack, its set, and which stickers made it there. */
+    val isOnlyOnTelegram: Boolean get() = stickers.none { it.image != null }
+
+    internal fun isValid(): Boolean = stickers.isNotEmpty() &&
+        if (isOnlyOnTelegram) telegramSetName != null else stickers.all { it.image != null }
+}
 
 data class CreatedSticker(
-    val image: Blob = Blob(),
+    /** Null only in a pack that has nothing but its Telegram set; see
+     * [CreatedContent.isOnlyOnTelegram]. */
+    val image: Blob? = null,
     val emojis: String = "",
     /** Made from a video or an animation. */
     val moving: Boolean = false,

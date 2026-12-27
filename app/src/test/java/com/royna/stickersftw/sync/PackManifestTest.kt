@@ -57,6 +57,37 @@ class PackManifestTest {
     }
 
     @Test
+    fun aPackOnlyOnTelegramHasNoPicturesButNeedsItsSet() {
+        val content = CreatedContent(
+            title = "Cats", shortName = "cats", telegramSetName = "cats_by_bot", telegramIsCurrent = true,
+            stickers = listOf(CreatedSticker(emojis = "😀", onTelegram = true), CreatedSticker(emojis = "🐈")),
+        )
+        val manifest = created.copy(created = content).let { it.copy(format = it.neededFormat) }
+        assertEquals(manifest, PackManifest.decode(manifest.encode()))
+        assertTrue(manifest.blobs.isEmpty())
+        assertEquals("older versions are told to update", 2, manifest.format)
+        assertEquals("and still read everything else", 1, created.neededFormat)
+
+        fun decoded(content: CreatedContent) = PackManifest.decode(manifest.copy(created = content).encode())
+        assertNull(decoded(content.copy(telegramSetName = null)))
+        assertNull(decoded(content.copy(stickers = content.stickers + CreatedSticker(blob("one")))))
+    }
+
+    /** Devices compare these, so a new version must not see every pack that
+     * is already synced as changed. */
+    @Test
+    fun hashesOfSavedPacksStayTheSame() {
+        val content = CreatedContent(title = "A", stickers = listOf(CreatedSticker(Blob("ab", 1), "x")))
+        assertEquals(
+            sha256(
+                """{"title":"A","animated":false,"stickers":[{"image":{"sha256":"ab","size":1},"emojis":"x","moving":false,"onTelegram":false}]}"""
+                    .toByteArray(),
+            ),
+            PackManifest(created = content).contentHash,
+        )
+    }
+
+    @Test
     fun whatTelegramDecidesIsNotAChange() {
         val content = checkNotNull(telegram.telegram)
         fun hash(content: TelegramContent) = telegram.copy(telegram = content).contentHash

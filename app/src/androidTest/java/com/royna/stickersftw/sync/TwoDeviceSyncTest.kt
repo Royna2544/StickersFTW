@@ -257,6 +257,94 @@ class TwoDeviceSyncTest {
         assertInStep(a, b)
     }
 
+    /** A record sent twice because the first answer was lost used to stop
+     * tidying for every pack until that one was edited again. */
+    @Test
+    fun aRepeatedRecordDoesNotStopTidying() = runBlocking {
+        val edited = a.createPack("Edited", colors)
+        val untouched = a.createPack("Untouched", listOf(Color.CYAN, Color.MAGENTA, Color.GRAY))
+        assertInStep(a, b)
+        val record = drive.files.single { it.name.startsWith("pack.created-$untouched.") }
+        drive.store().upload(record.name, record.content.toByteArray(), PackManifest.MIME_TYPE)
+        val blobs = drive.blobs.size
+        assertTrue(a.repository.deleteSticker(edited, a.stickers(edited)[3].rowId))
+        a.repository.finalizeLastPackEdit(edited)
+        a.sync()
+        assertEquals("every device has to keep the older one", listOf(record.id), drive.files.filter { it.name == record.name }.map { it.id })
+        assertInStep(a, b)
+        drive.now += 49L * 60 * 60 * 1000
+
+        // Even while the copy cannot be deleted.
+        drive.store().upload(record.name, record.content.toByteArray(), PackManifest.MIME_TYPE)
+        drive.refuseToDelete = record.name
+        a.sync()
+        assertEquals(2, drive.files.count { it.name == record.name })
+        assertEquals(blobs - 1, drive.blobs.size)
+        drive.refuseToDelete = null
+        assertInStep(a, b)
+        assertEquals(1, drive.files.count { it.name == record.name })
+    }
+
+    private suspend fun TestDevice.createTelegramOnlyPack(pushed: Int, total: Int = 3): String {
+        val id = createPack("Only on Telegram", colors.take(total)) { index, sticker ->
+            File(sticker.convertedWhatsappPath!!).delete()
+            sticker.copy(
+                convertedWhatsappPath = null,
+                convertedTelegramPath = file("t", "telegram/$index.bin").path.takeIf { index < pushed },
+            )
+        }
+        database.packDao().upsert(
+            pack(id).copy(
+                trayIconPath = null, trayStickerRowId = null, pushShortName = "cats",
+                telegramSetName = "cats_by_bot", telegramSyncedDataVersion = 1,
+            ),
+        )
+        return id
+    }
+
+    @Test
+    fun aPackMadeOnlyForTelegramIsListedElsewhereToo() = runBlocking {
+        val id = a.createTelegramOnlyPack(pushed = 2)
+        val before = a.stickers(id)
+        assertTrue(a.store.hasUnsavedChanges())
+        assertInStep(a, b)
+        assertTrue("there is no picture to save", drive.blobs.isEmpty())
+        val pack = b.pack(id)
+        assertEquals(PackStatus.Ready.name, pack.status)
+        assertEquals("cats_by_bot", pack.telegramSetName)
+        assertEquals(a.pack(id).telegramSyncedDataVersion, pack.telegramSyncedDataVersion)
+        assertEquals(listOf(true, true, false), b.stickers(id).map { it.convertedTelegramPath != null })
+
+        // Finishing the upload needs the sources, so B must refuse to try.
+        val refusal = b.repository.publishPack(id, pushToTelegram = true, addToWhatsapp = false, telegram.backend, "1").last()
+        assertTrue(refusal is PackOperationProgress.Failed)
+        assertEquals(PackStatus.Ready.name, b.pack(id).status)
+
+        // The rest reaches Telegram from A, which keeps its sources.
+        a.database.stickerDao().upsert(before[2].copy(convertedTelegramPath = a.file(id, "telegram/2.bin").path))
+        assertInStep(a, b)
+        assertTrue(b.stickers(id).all { it.convertedTelegramPath != null })
+        assertEquals(before.map { it.originalFilePath }, a.stickers(id).map { it.originalFilePath })
+
+        b.repository.deletePack(id)
+        assertInStep(b, a)
+        assertTrue(a.packs().isEmpty())
+    }
+
+    @Test
+    fun whatWasPublishedIsNotForgottenAfterSyncWasOff() = runBlocking {
+        val id = a.createTelegramOnlyPack(pushed = 1)
+        assertInStep(a, b)
+        a.store.reset(keepNotes = false)
+        a.stickers(id).drop(1).forEach {
+            a.database.stickerDao().upsert(it.copy(convertedTelegramPath = a.file(id, "telegram/x.bin").path))
+        }
+        assertInStep(a, b)
+        assertTrue(a.stickers(id).all { it.convertedTelegramPath != null && it.originalFilePath != null })
+        assertTrue(b.stickers(id).all { it.convertedTelegramPath != null })
+        assertEquals(1, a.packs().size)
+    }
+
     @Test
     fun aRecordFromANewerAppIsNotTouched() = runBlocking {
         val id = a.createPack("Cats", colors)
@@ -264,11 +352,11 @@ class TwoDeviceSyncTest {
         val record = drive.files.single { it.name.startsWith("pack.") }
         drive.remove(record)
         drive.store().upload(
-            record.name, record.content.utf8().replace("\"format\":1", "\"format\":2").toByteArray(), "application/json",
+            record.name, record.content.utf8().replace("\"format\":1", "\"format\":99").toByteArray(), "application/json",
         )
         assertEquals(1, b.sync().needsNewerApp)
         assertTrue(b.packs().isEmpty())
-        assertTrue(drive.files.any { it.name == record.name && "\"format\":2" in it.content.utf8() })
+        assertTrue(drive.files.any { it.name == record.name && "\"format\":99" in it.content.utf8() })
         assertEquals(setOf(id), a.packIds())
     }
 
