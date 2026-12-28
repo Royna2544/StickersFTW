@@ -108,6 +108,7 @@ fun SettingsScreen(
     onSetUpdateChecksEnabled: (Boolean) -> Unit,
     onSetPingTestsEnabled: (Boolean) -> Unit,
     contentPadding: PaddingValues,
+    syncSection: @Composable () -> Unit = {},
 ) {
     var editingServer by remember { mutableStateOf(false) }
     var checkingServer by remember { mutableStateOf(false) }
@@ -325,6 +326,8 @@ fun SettingsScreen(
             },
             second = {
                 Column {
+                    syncSection()
+                    Spacer(Modifier.height(28.dp))
                     Text(
                         text = stringResource(R.string.settings_section_pack_updates),
                         style = MaterialTheme.typography.labelLarge,

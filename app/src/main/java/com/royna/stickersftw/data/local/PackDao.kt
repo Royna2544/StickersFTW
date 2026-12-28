@@ -19,6 +19,22 @@ interface PackDao {
     @Query("SELECT * FROM packs WHERE id = :id")
     suspend fun getPack(id: String): PackEntity?
 
+    @Query("SELECT id FROM packs")
+    suspend fun getAllIds(): List<String>
+
+    /** An import of the same whole part that never finished here, whose place
+     * one from another device can take. Hand-picked imports of a set can each
+     * hold different stickers, so they never stand in for one another. */
+    @Query(
+        "SELECT * FROM packs WHERE origin = 'Imported' AND status != 'Ready' " +
+            "AND telegramSetName = :setName COLLATE NOCASE AND importPartIndex = :part AND importPartIndex >= 0 " +
+            "AND id NOT IN (SELECT packId FROM sync_packs WHERE packId IS NOT NULL) LIMIT 1",
+    )
+    suspend fun findUnfinishedImport(setName: String, part: Int): PackEntity?
+
+    @Query("UPDATE packs SET status = 'Waiting', errorMessage = NULL WHERE id = :id AND status != 'Ready'")
+    suspend fun setWaiting(id: String)
+
     // Blocking (non-suspend) reads, used only by StickerContentProvider --
     // WhatsApp calls the provider from Binder threads in its own process,
     // never this process's main thread, so a blocking query here is safe

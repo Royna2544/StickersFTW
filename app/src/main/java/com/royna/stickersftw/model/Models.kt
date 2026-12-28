@@ -84,6 +84,8 @@ enum class PackOrigin {
 }
 
 enum class PackStatus {
+    /** Saved on another device, and not downloaded to this one yet. */
+    Waiting,
     Building,
     Downloading,
     Converting,
@@ -220,6 +222,9 @@ data class StickerPack(
     /** [title] with the custom-selection suffix taken out, or null when it
      * has none. */
     val titleWithoutCustomSuffix: String? = null,
+    /** Synced from another device, which kept the videos some stickers were
+     * made from. */
+    val hasSourcesElsewhere: Boolean = false,
 ) {
     /** For screens that show the tag or are already about this one pack.
      * WhatsApp and plain-text prompts have no tag to show, so they keep
@@ -258,6 +263,8 @@ data class StickerGridItem(
     val isTray: Boolean,
     /** TGS/Lottie sources cannot use the bitmap crop/range editor. */
     val canEditVisual: Boolean,
+    /** Its source stayed on the device that made it. */
+    val isSourceElsewhere: Boolean = false,
     val sound: StickerSound? = null,
 )
 

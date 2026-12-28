@@ -88,6 +88,8 @@ fun MyPacksScreen(
     contentPadding: PaddingValues,
     activeConversion: ConversionUiState = ConversionUiState(),
     onResumeConversion: (String) -> Unit = {},
+    /** A pack sync is fetching. It has no screen of its own to resume. */
+    activeDownload: ConversionUiState = ConversionUiState(),
     /** The pack shown beside the list, when there is room for one. */
     openPackId: String? = null,
     endPadding: Dp = 22.dp,
@@ -138,7 +140,11 @@ fun MyPacksScreen(
                 onRequestUpdate(pack.id)
             },
             onDisableUpdates = { onDisableUpdates(pack.id) },
-            activeProgress = if (isActive) activeConversion.progress else null,
+            activeProgress = when {
+                isActive -> activeConversion.progress
+                activeDownload.isRunning && activeDownload.packId == pack.id -> activeDownload.progress
+                else -> null
+            },
             isOpen = pack.id == openPackId,
         )
     }
@@ -306,7 +312,13 @@ fun MyPacksScreen(
                     items(rows, key = { it.key }) { row ->
                         when (row) {
                             is MyPacksRow.Single -> packCard(row.pack, null)
-                            is MyPacksRow.Group -> PackGroupCard(row, activeConversion, openPackId) {
+                            is MyPacksRow.Group -> PackGroupCard(
+                                group = row,
+                                active = listOf(activeConversion, activeDownload).firstOrNull { state ->
+                                    state.isRunning && row.parts.any { it.id == state.packId }
+                                },
+                                openPackId = openPackId,
+                            ) {
                                 selectedKey = row.key
                             }
                         }
@@ -334,13 +346,12 @@ fun MyPacksScreen(
 @Composable
 private fun PackGroupCard(
     group: MyPacksRow.Group,
-    activeConversion: ConversionUiState,
+    active: ConversionUiState?,
     openPackId: String?,
     onClick: () -> Unit,
 ) {
     val parts = group.parts
     val isOpen = parts.any { it.id == openPackId }
-    val active = activeConversion.isRunning && parts.any { it.id == activeConversion.packId }
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().markedOpen(isOpen),
@@ -385,9 +396,9 @@ private fun PackGroupCard(
                     NeutralBadge(stringResource(R.string.pack_part_failed), Icons.Rounded.WarningAmber)
                 }
             }
-            if (active) {
+            if (active != null) {
                 LinearProgressIndicator(
-                    progress = { activeConversion.progress },
+                    progress = { active.progress },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

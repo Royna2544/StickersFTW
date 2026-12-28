@@ -68,6 +68,14 @@ sealed class PackOperationRequest {
         val item: PickedMediaItem,
     ) : PackOperationRequest()
 
+    /** Fetches a Telegram pack that sync found on another of the user's
+     * devices. Nobody asked for it just now, so it gives way to whatever the
+     * user starts; what to fetch is in the sync notes. */
+    data class Download(
+        override val packId: String,
+        override val packTitle: String,
+    ) : PackOperationRequest()
+
     fun writeTo(intent: Intent): Intent = intent.apply {
         putExtra(KEY_PACK_ID, packId)
         putExtra(KEY_PACK_TITLE, packTitle)
@@ -84,6 +92,7 @@ sealed class PackOperationRequest {
             }
             is Update -> putExtra(KEY_KIND, KIND_UPDATE)
             is Reconvert -> putExtra(KEY_KIND, KIND_RECONVERT)
+            is Download -> putExtra(KEY_KIND, KIND_DOWNLOAD)
             is Publish -> {
                 putExtra(KEY_KIND, KIND_PUBLISH)
                 putExtra(KEY_PUSH_TELEGRAM, pushToTelegram)
@@ -126,6 +135,7 @@ sealed class PackOperationRequest {
         private const val KIND_IMPORT_CUSTOM = "importCustom"
         private const val KIND_UPDATE = "update"
         private const val KIND_RECONVERT = "reconvert"
+        private const val KIND_DOWNLOAD = "download"
         private const val KIND_PUBLISH = "publish"
         private const val KIND_ADD_STICKERS = "addStickers"
         private const val KIND_EDIT_STICKER = "editSticker"
@@ -148,6 +158,7 @@ sealed class PackOperationRequest {
                 )
                 KIND_UPDATE -> Update(packId, packTitle)
                 KIND_RECONVERT -> Reconvert(packId, packTitle)
+                KIND_DOWNLOAD -> Download(packId, packTitle)
                 KIND_PUBLISH -> Publish(
                     packId,
                     packTitle,

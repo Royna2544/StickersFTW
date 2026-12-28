@@ -1,6 +1,7 @@
 package com.royna.stickersftw.ui.screens
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,13 +76,25 @@ fun ConversionScreen(
     onConvertOtherParts: () -> Unit = {},
     onRunInBackground: () -> Unit = {},
 ) {
+    val hasError = state.errorMessage != null
+    // Until there is a result, "Run in background" is the one way out. Back
+    // would also leave the work running, but without the notification prompt
+    // that comes with the button, so the result could go unannounced.
+    val isWorking = !hasError && !state.isComplete
+    BackHandler(enabled = isWorking) { }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.conversion_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    if (!isWorking) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                            )
+                        }
                     }
                 },
             )
@@ -97,8 +110,6 @@ fun ConversionScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val hasError = state.errorMessage != null
-
             // Ticks once a second while the operation runs, then re-runs once
             // on the transition to finished so the figure that stays on screen
             // is the real total rather than whatever the last tick caught.

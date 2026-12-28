@@ -8,10 +8,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 
-@Database(entities = [PackEntity::class, StickerEntity::class], version = 9, exportSchema = false)
+@Database(
+    entities = [PackEntity::class, StickerEntity::class, SyncPackEntity::class, SyncFileEntity::class],
+    version = 10,
+    exportSchema = false,
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun packDao(): PackDao
     abstract fun stickerDao(): StickerDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         @Volatile
@@ -142,27 +147,48 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the notes sync keeps between runs. Both tables start empty,
+         * which reads as "nothing synced yet" for every existing pack. */
+        internal val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_packs` (`syncKey` TEXT NOT NULL, `packId` TEXT, " +
+                        "`remoteRev` TEXT, `localContent` TEXT, `localSettings` TEXT, `remoteContent` TEXT, " +
+                        "`remoteSettings` TEXT, `remoteBlobs` TEXT NOT NULL, `replacedRevs` TEXT NOT NULL, " +
+                        "`hidden` INTEGER NOT NULL, `pending` TEXT, PRIMARY KEY(`syncKey`))",
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_packs_packId` ON `sync_packs` (`packId`)")
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `sync_files` (`path` TEXT NOT NULL, `size` INTEGER NOT NULL, " +
+                        "`modifiedAtMillis` INTEGER NOT NULL, `sha256` TEXT NOT NULL, PRIMARY KEY(`path`))",
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_files_sha256` ON `sync_files` (`sha256`)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(
-                    context.applicationContext,
-                    AppDatabase::class.java,
-                    "stickers_ftw.db",
-                )
-                    .addMigrations(
-                        MIGRATION_2_3,
-                        MIGRATION_3_4,
-                        MIGRATION_4_5,
-                        MIGRATION_5_6,
-                        MIGRATION_6_7,
-                        MIGRATION_7_8,
-                        MIGRATION_8_9,
-                    )
-                    // Still the fallback for the one earlier bump that never
-                    // got a migration written; 2 -> 3 now takes the path above
-                    // instead of dropping everything.
-                    .fallbackToDestructiveMigration(dropAllTables = true)
-                    .build().also { instance = it }
+                instance ?: open(context.applicationContext, "stickers_ftw.db").also { instance = it }
             }
+
+        /** Opens a database of its own, so that tests can stand in for more
+         * than one device. */
+        internal fun open(context: Context, name: String): AppDatabase =
+            Room.databaseBuilder(context, AppDatabase::class.java, name)
+                .addMigrations(
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9,
+                    MIGRATION_9_10,
+                )
+                // Still the fallback for the one earlier bump that never
+                // got a migration written; 2 -> 3 now takes the path above
+                // instead of dropping everything.
+                .fallbackToDestructiveMigration(dropAllTables = true)
+                .build()
     }
 }

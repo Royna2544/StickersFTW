@@ -47,6 +47,7 @@ import com.royna.stickersftw.ui.components.AddStickerSource
 import com.royna.stickersftw.ui.components.AddStickerSourceSheet
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -99,6 +100,10 @@ fun PackDetailScreen(
     onAddStickers: (packId: String, items: List<PickedMediaItem>) -> Unit = { _, _ -> },
     reconversionCheckInProgress: Boolean = false,
     onReconvert: (String) -> Unit = {},
+    /** Fetches a pack from another device now instead of in turn. */
+    onDownloadNow: (String) -> Unit = {},
+    /** Progress of that download, while it runs. */
+    downloadProgress: Float? = null,
     /** False beside the list, which there is no need to go back to. */
     showBack: Boolean = true,
 ) {
@@ -204,6 +209,19 @@ fun PackDetailScreen(
                 .padding(horizontal = 22.dp),
             first = { PackHeroCard(pack) },
             second = {
+                if (downloadProgress != null) {
+                    LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
+                } else if (pack.status == PackStatus.Waiting) {
+                    Text(
+                        text = stringResource(R.string.sync_download_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(onClick = { onDownloadNow(pack.id) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.action_sync_download_now))
+                    }
+                }
+
                 if (pack.needsReconversion) {
                     OutlinedButton(
                         onClick = { onReconvert(pack.id) },
@@ -287,6 +305,7 @@ fun PackDetailScreen(
                         TelegramFreshnessState.NotPushed,
                         TelegramFreshnessState.Partial -> androidx.compose.material3.Button(
                             onClick = { onPushToTelegram(pack.id) },
+                            enabled = !pack.hasSourcesElsewhere,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null)
@@ -304,6 +323,15 @@ fun PackDetailScreen(
                         // push/update action for an existing Telegram set.
                         TelegramFreshnessState.Current,
                         TelegramFreshnessState.OutOfDate -> Unit
+                    }
+                    val offersPush = telegramFreshness == TelegramFreshnessState.NotPushed ||
+                        telegramFreshness == TelegramFreshnessState.Partial
+                    if (offersPush && pack.hasSourcesElsewhere) {
+                        Text(
+                            text = stringResource(R.string.sync_push_elsewhere),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
