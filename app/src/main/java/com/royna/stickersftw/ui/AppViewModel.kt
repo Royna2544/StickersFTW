@@ -1492,11 +1492,11 @@ class AppViewModel(
         _whatsappBlocked.value = null
     }
 
-    /** "Run in background" is now only a way out of the Conversion screen:
+    /** "Run in background" is only a way out of the Conversion screen:
      * [PackOperationService] runs the work and posts its notification from
-     * the moment it starts, so there is nothing left to opt into. Kept as an
-     * action because leaving the screen is still a thing people want to do,
-     * and it's the natural moment to ask for the notification permission. */
+     * the moment it starts, so there is nothing left to opt into. It is the
+     * only way out until there is a result, because it's the natural moment
+     * to ask for the notification permission. */
     fun runInBackground(packId: String, packTitle: String) {
         PackOperationNotifier.ensureChannel(getApplication())
     }
