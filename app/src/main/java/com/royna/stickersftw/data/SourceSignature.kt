@@ -22,6 +22,16 @@ object SourceSignature {
         else signature.substringBefore('|', "").takeIf { it.isNotBlank() }
     }
 
+    /** How many stickers the whole Telegram set had when [signature] was
+     * saved, or null when that is not known. Each one is an entry behind the
+     * title, whose own pipes do not count. Like [displayTitle], this runs for
+     * every pack on every list refresh, so it does not take the text apart. */
+    internal fun stickerCount(signature: String?, savedTitle: String): Int? {
+        if (signature.isNullOrBlank()) return null
+        val title = displayTitle(signature, savedTitle) ?: signature.substringBefore('|')
+        return (title.length until signature.length).count { signature[it] == '|' }.takeIf { it > 0 }
+    }
+
     /** Takes [suffix], the marker saved with a hand-picked import, back out
      * of [savedTitle], or returns null when it is not there. Only text after
      * the Telegram title counts, so a set that is itself called

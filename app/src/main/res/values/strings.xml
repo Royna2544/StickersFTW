@@ -61,6 +61,14 @@
     <string name="pack_part_number">Part %1$d</string>
     <!-- %1$s is the localized number of saved parts, %2$s the total sticker count. -->
     <string name="pack_parts_summary">%1$s · %2$s</string>
+    <!-- %1$d is how many parts of the Telegram set are saved, %2$d how many it has, %3$s the saved sticker count. -->
+    <string name="pack_parts_imported_summary">%1$d of %2$d parts imported · %3$s</string>
+    <!-- %1$s is a sticker count such as "30 stickers". -->
+    <string name="pack_part_not_imported">%1$s · Not imported</string>
+    <string name="action_import_missing_part">Import</string>
+    <string name="cd_import_part">Import part %1$d</string>
+    <string name="cd_part_imported">Part %1$d, imported</string>
+    <string name="cd_part_not_imported">Part %1$d, not imported</string>
     <string name="pack_created_here">Created by you</string>
     <!-- Tag on a pack imported from hand-picked stickers. Keep it to one short word. -->
     <string name="pack_custom_tag">Custom</string>

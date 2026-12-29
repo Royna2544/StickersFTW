@@ -2,6 +2,7 @@ package com.royna.stickersftw.ui.screens
 
 import com.royna.stickersftw.data.StickerPackRepository
 import com.royna.stickersftw.model.PackOrigin
+import com.royna.stickersftw.model.PackStatus
 import com.royna.stickersftw.model.StickerPack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -19,6 +20,7 @@ class MyPacksRowsTest {
         importPartIndex = 0,
         sourceTitle = "Cats",
         updatedAtMillis = 1,
+        status = PackStatus.Ready,
     )
     private val third = first.copy(
         id = "third",
@@ -81,6 +83,71 @@ class MyPacksRowsTest {
 
         val pair = myPacksRows(listOf(animated, still)).single() as MyPacksRow.Group
         assertEquals(listOf(still, animated), pair.parts)
+    }
+
+    private fun parts(vararg packs: StickerPack, library: List<StickerPack>? = packs.toList()): MyPacksRow =
+        myPacksRows(packs.toList(), library).single()
+
+    @Test
+    fun `one imported part lists the rest of its set`() {
+        val group = parts(third.copy(sourceStickerCount = 91)) as MyPacksRow.Group
+        // 91 stickers are cut into 23, 23, 23 and 22.
+        assertEquals(listOf(MissingPart(0, 23), MissingPart(1, 23), MissingPart(3, 22)), group.missing)
+        assertEquals(listOf(0, 1, 2, 3), group.byNumber.map { it.index })
+        assertEquals(listOf(false, false, true, false), group.byNumber.map { it.isImported })
+        assertEquals(7, group.stickerCount)
+    }
+
+    @Test
+    fun `a part that is not finished is neither missing nor imported`() {
+        val importing = first.copy(status = PackStatus.Downloading, sourceTitle = null, updatedAtMillis = 9)
+        val group = parts(importing, third.copy(sourceStickerCount = 75, status = PackStatus.Ready)) as MyPacksRow.Group
+        assertEquals(listOf(1), group.missing.map { it.index })
+        assertEquals(listOf(false, false, true), group.byNumber.map { it.isImported })
+        assertEquals(third.id, group.latest.id)
+    }
+
+    @Test
+    fun `complete and single part sets have nothing missing`() {
+        val whole = first.copy(sourceStickerCount = 30)
+        assertEquals(MyPacksRow.Single(whole), parts(whole))
+        val both = parts(first.copy(sourceStickerCount = 60), third.copy(sourceStickerCount = 60, sourcePartIndex = 1))
+        assertEquals(emptyList<MissingPart>(), (both as MyPacksRow.Group).missing)
+    }
+
+    @Test
+    fun `type split halves are one part`() {
+        val halves = arrayOf(
+            third.copy(id = "still", importPartIndex = StickerPackRepository.STATIC_SPLIT_PART_INDEX, sourceStickerCount = 75),
+            third.copy(id = "animated", importPartIndex = StickerPackRepository.ANIMATED_SPLIT_PART_INDEX, sourceStickerCount = 75),
+        )
+        val group = parts(*halves) as MyPacksRow.Group
+        assertEquals(listOf(0, 1), group.missing.map { it.index })
+        assertEquals(listOf(0, 0, 2), group.byNumber.map { it.packs.size })
+    }
+
+    @Test
+    fun `the part imported last knows how big the set is now`() {
+        val old = first.copy(sourceStickerCount = 60, updatedAtMillis = 1)
+        val new = third.copy(sourceStickerCount = 120, updatedAtMillis = 2)
+        assertEquals(listOf(1, 3), (parts(old, new) as MyPacksRow.Group).missing.map { it.index })
+        // The set shrank, and the third part is all that is left of what it was.
+        val shrunk = parts(old.copy(updatedAtMillis = 3), new) as MyPacksRow.Group
+        assertEquals(listOf(0, 1, 2), shrunk.byNumber.map { it.index })
+    }
+
+    @Test
+    fun `parts hidden by a filter or search are not called missing`() {
+        val one = first.copy(sourceStickerCount = 91)
+        val other = third.copy(sourceStickerCount = 91)
+        assertEquals(MyPacksRow.Single(one), parts(one, library = null))
+        assertEquals(MyPacksRow.Single(one), parts(one, library = listOf(one, other)))
+    }
+
+    @Test
+    fun `a hand picked selection does not call for its set`() {
+        val picked = first.copy(importPartIndex = StickerPackRepository.CUSTOM_PART_INDEX, sourceStickerCount = 91)
+        assertEquals(MyPacksRow.Single(picked), parts(picked))
     }
 
     @Test

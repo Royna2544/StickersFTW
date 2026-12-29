@@ -1,6 +1,7 @@
 package com.royna.stickersftw.ui.screens
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +24,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -37,8 +41,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -54,6 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -73,6 +81,7 @@ import com.royna.stickersftw.ui.components.TelegramSourceBadge
 import com.royna.stickersftw.ui.components.WhatsappPartsBadge
 import com.royna.stickersftw.ui.components.markedOpen
 import com.royna.stickersftw.ui.components.packCardColors
+import com.royna.stickersftw.ui.theme.appButtonColors
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,6 +99,9 @@ fun MyPacksScreen(
     onResumeConversion: (String) -> Unit = {},
     /** A pack sync is fetching. It has no screen of its own to resume. */
     activeDownload: ConversionUiState = ConversionUiState(),
+    /** Imports a part of the set that [StickerPack] came from: its index, and
+     * how many there are. */
+    onImportPart: (StickerPack, Int, Int) -> Unit = { _, _, _ -> },
     /** The pack shown beside the list, when there is room for one. */
     openPackId: String? = null,
     endPadding: Dp = 22.dp,
@@ -115,7 +127,7 @@ fun MyPacksScreen(
                 pack.displayAuthor(you).contains(query, ignoreCase = true)
             matchesSearch && pack.matchesFilters(activeFilters)
         }
-        myPacksRows(visible)
+        myPacksRows(visible, library = packs.takeIf { activeFilters.isEmpty() })
     }
     // Keep just the key so the sheet follows pin, delete, and progress changes.
     var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -179,8 +191,15 @@ fun MyPacksScreen(
                         }
                     }
                 }
-                items(selected.parts, key = { it.id }) { part ->
-                    packCard(part, checkNotNull(part.numberedPartIndex) + 1)
+                selected.byNumber.forEach { part ->
+                    items(part.packs, key = { it.id }) { pack -> packCard(pack, part.index + 1) }
+                    val missing = selected.missing.firstOrNull { it.index == part.index } ?: return@forEach
+                    item(key = "missing:${part.index}") {
+                        MissingPartCard(missing) {
+                            selectedKey = null
+                            onImportPart(selected.latest, missing.index, selected.byNumber.size)
+                        }
+                    }
                 }
             }
         }
@@ -367,12 +386,22 @@ private fun PackGroupCard(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     PackListTitle(group.title, pinned = parts.any { it.isPinned })
+                    val stickers = pluralStringResource(R.plurals.stickers_count, group.stickerCount, group.stickerCount)
                     Text(
-                        text = stringResource(
-                            R.string.pack_parts_summary,
-                            pluralStringResource(R.plurals.parts_count, parts.size, parts.size),
-                            pluralStringResource(R.plurals.stickers_count, group.stickerCount, group.stickerCount),
-                        ),
+                        text = if (group.missing.isEmpty()) {
+                            stringResource(
+                                R.string.pack_parts_summary,
+                                pluralStringResource(R.plurals.parts_count, parts.size, parts.size),
+                                stickers,
+                            )
+                        } else {
+                            stringResource(
+                                R.string.pack_parts_imported_summary,
+                                group.byNumber.count { it.isImported },
+                                group.byNumber.size,
+                                stickers,
+                            )
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -382,6 +411,14 @@ private fun PackGroupCard(
                     contentDescription = stringResource(R.string.pack_choose_part),
                     tint = MaterialTheme.colorScheme.primary,
                 )
+            }
+            if (group.missing.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    group.byNumber.forEach { PartPill(it) }
+                }
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -401,6 +438,82 @@ private fun PackGroupCard(
                     progress = { active.progress },
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        }
+    }
+}
+
+/** One part of a set on its card: filled in once it is here, an outline until
+ * then. Not a control, since the whole card opens the list of parts. */
+@Composable
+private fun PartPill(part: NumberedPart) {
+    val number = part.index + 1
+    val description = stringResource(
+        if (part.isImported) R.string.cd_part_imported else R.string.cd_part_not_imported,
+        number,
+    )
+    val icon = when {
+        part.isImported -> Icons.Rounded.Check
+        part.packs.any { it.status == PackStatus.Failed } -> Icons.Rounded.WarningAmber
+        part.packs.isNotEmpty() -> Icons.Rounded.HourglassTop
+        else -> null
+    }
+    Surface(
+        modifier = Modifier.clearAndSetSemantics { contentDescription = description },
+        shape = RoundedCornerShape(100.dp),
+        color = if (part.isImported) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentColor = if (part.isImported) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        border = if (part.isImported) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(14.dp)) }
+            Text(stringResource(R.string.pack_part_number, number), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** A part in the sheet that there is no pack to open for yet. */
+@Composable
+private fun MissingPartCard(part: MissingPart, onImport: () -> Unit) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(25.dp),
+        colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    stringResource(R.string.pack_part_number, part.index + 1),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = stringResource(
+                        R.string.pack_part_not_imported,
+                        pluralStringResource(R.plurals.stickers_count, part.stickerCount, part.stickerCount),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            val description = stringResource(R.string.cd_import_part, part.index + 1)
+            Button(
+                onClick = onImport,
+                colors = appButtonColors(),
+                modifier = Modifier.semantics { contentDescription = description },
+            ) {
+                Text(stringResource(R.string.action_import_missing_part))
             }
         }
     }

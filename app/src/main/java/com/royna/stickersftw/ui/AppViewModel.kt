@@ -847,6 +847,18 @@ class AppViewModel(
         }
     }
 
+    /** Imports another part of the set [sibling] came from. The link is
+     * already known to work, so this skips the preview that finding a new set
+     * goes through. */
+    fun importPart(sibling: StickerPack, partIndex: Int, partCount: Int) {
+        val setName = sibling.telegramSetName ?: return
+        val title = (sibling.sourceTitle ?: setName) +
+            getApplication<Application>().getString(R.string.pack_part_suffix, partIndex + 1, partCount)
+        startImportOrPromptOverwrite(setName, partIndex) { packId, _ ->
+            PackOperationRequest.Import(packId, title, sibling.sourceUrl ?: setName, partIndex)
+        }
+    }
+
     private fun startImportOrPromptOverwrite(
         shortName: String,
         partIndex: Int,
