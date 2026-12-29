@@ -3240,6 +3240,7 @@ class StickerPackRepository(
             importPartIndex = pack.importPartIndex,
             sourcePartIndex = pack.sourcePartIndex,
             sourceTitle = sourceTitle,
+            sourceStickerCount = SourceSignature.stickerCount(pack.sourceSignature, pack.title),
             // Splitting by type replaces the custom index on both halves, so
             // for those the saved suffix is the only record of it.
             isCustomSelection = origin == PackOrigin.Imported &&

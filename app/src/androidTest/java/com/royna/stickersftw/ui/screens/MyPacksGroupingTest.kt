@@ -15,6 +15,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -150,6 +151,44 @@ class MyPacksGroupingTest {
         composeRule.runOnIdle { assertEquals(listOf(first.id), opened) }
     }
 
+    private val imports = mutableListOf<Triple<String, Int, Int>>()
+
+    @Test
+    fun aPartlyImportedSetShowsAndOffersWhatIsMissing() {
+        // 65 stickers come in three parts.
+        val only = second.copy(sourceStickerCount = 65)
+        showPacks(packs = listOf(only))
+        composeRule.onNodeWithText(
+            context.getString(
+                R.string.pack_parts_imported_summary, 1, 3,
+                context.resources.getQuantityString(R.plurals.stickers_count, 6, 6),
+            ),
+        ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cd_part_not_imported, 1)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cd_part_imported, 2)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.cd_part_not_imported, 3)).assertIsDisplayed()
+
+        openGroup()
+        val importThird = hasContentDescription(context.getString(R.string.cd_import_part, 3))
+        composeRule.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText(partLabel(1))))
+            .performScrollToNode(importThird)
+        composeRule.onNode(importThird).performClick()
+        composeRule.runOnIdle {
+            assertEquals(listOf(Triple(only.id, 2, 3)), imports)
+            assertTrue(opened.isEmpty())
+        }
+        // The sheet makes way for the import.
+        composeRule.onNode(importThird).assertDoesNotExist()
+    }
+
+    @Test
+    fun filteringShowsOnlyWhatIsHere() {
+        showPacks(packs = listOf(first.copy(sourceStickerCount = 65)))
+        composeRule.onNodeWithText(context.getString(R.string.pack_filter_pinned)).performClick()
+        composeRule.onNodeWithText(first.title).performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(first.id), opened) }
+    }
+
     @Test
     fun unpinFromTheFirstMenuTargetsOnlyThePinnedPart() {
         showPacks()
@@ -218,6 +257,7 @@ class MyPacksGroupingTest {
                     activeConversion = active,
                     onResumeConversion = { resumed += it },
                     openPackId = openPackId,
+                    onImportPart = { pack, index, count -> imports += Triple(pack.id, index, count) },
                 )
             }
         }

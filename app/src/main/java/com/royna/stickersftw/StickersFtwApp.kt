@@ -769,6 +769,7 @@ fun StickersFtwApp(
                             openPackId = openPackId.takeIf { isTwoPane },
                             activeConversion = conversion,
                             activeDownload = download,
+                            onImportPart = viewModel::importPart,
                             onResumeConversion = { navController.navigate(Routes.conversion(it)) },
                         )
                         if (isTwoPane) {
@@ -1108,8 +1109,11 @@ fun StickersFtwApp(
                 // Only offer to convert other parts for a fetch-side import
                 // (not a Create-pack publish, which reuses this same screen)
                 // of a pack that was actually split into more than one part.
+                // The preview can also be left over from another set, now that
+                // parts are imported from My Packs without one.
                 val showConvertOtherParts = pack?.origin == PackOrigin.Imported &&
-                    (loadedPreview?.partCount ?: 1) > 1
+                    loadedPreview != null && loadedPreview.partCount > 1 &&
+                    loadedPreview.shortName.equals(pack.telegramSetName, ignoreCase = true)
                 val splitPack = conversion.splitPackId?.let { id -> packs.firstOrNull { it.id == id } }
                 // Looking at the result is the notification's whole purpose
                 // served, so it goes as soon as this screen shows one. Gated on

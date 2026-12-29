@@ -216,6 +216,9 @@ data class StickerPack(
     val requiresLocalRemix: Boolean = false,
     /** Original Telegram title before the localized part and type suffixes. */
     val sourceTitle: String? = null,
+    /** Size of the whole Telegram set at this pack's last import or update,
+     * which says how many parts it comes in. */
+    val sourceStickerCount: Int? = null,
     /** Imported from a hand-picked selection, including both halves when that
      * selection was split by type. Shown as a tag. */
     val isCustomSelection: Boolean = false,
